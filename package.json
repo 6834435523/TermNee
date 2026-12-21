@@ -1,0 +1,9 @@
+{
+  "name": "comsci-cu-planner",
+  "private": true,
+  "scripts": {
+    "build": "node build.cjs",
+    "test": "node --test worker.test.cjs curriculum.test.cjs",
+    "dev": "node preview.cjs"
+  }
+}

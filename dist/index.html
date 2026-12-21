@@ -1,0 +1,71 @@
+<!doctype html>
+<html lang="th">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="description" content="Plan your courses, track credits and grades, and build your timetable at Chulalongkorn University.">
+  <meta name="theme-color" content="#f6f8fb">
+  <meta name="apple-mobile-web-app-title" content="Term Nee">
+  <title>Term Nee | วางแผนการเรียน</title>
+  <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='8' fill='%23232329'/%3E%3Cpath d='M4 10h12m-6-5v14a5 5 0 0 0 5 5h3V12m0 6a5 5 0 0 1 10 0v6' transform='translate(3 4) scale(.82)' fill='none' stroke='%23fff' stroke-width='2.8' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E">
+  <link rel="stylesheet" href="anuphan.css">
+  <link rel="stylesheet" href="prompt.css">
+  <link rel="stylesheet" href="newsreader.css">
+  <link rel="stylesheet" href="style.css">
+  <link rel="manifest" href="/term-nee.webmanifest">
+  <link rel="apple-touch-icon" href="/icons/apple-touch-icon.png">
+  <script defer src="curriculum.js"></script>
+  <script defer src="faculties.js"></script>
+  <script defer src="program-directory.js"></script>
+  <script defer src="foundation-plans.js"></script>
+  <script defer src="official-data.js"></script>
+  <script defer src="study-paths.js"></script>
+  <script defer src="plan-data.js"></script>
+  <script defer src="schedule-templates.js"></script>
+  <script defer src="calculations.js"></script>
+  <script defer src="app.js"></script>
+</head>
+<body>
+  <a class="skip" href="#main" lang="th">ข้ามไปยังเนื้อหา</a>
+  <header class="topbar">
+    <div class="topbar-inner">
+      <a href="#plan" class="brand" aria-label="Term Nee หน้าแผนการเรียน">
+        <svg class="brand-mark" viewBox="0 0 32 32" aria-hidden="true" focusable="false">
+          <path d="M4 10h12m-6-5v14a5 5 0 0 0 5 5h3V12m0 6a5 5 0 0 1 10 0v6" fill="none" stroke="currentColor" stroke-width="2.8" stroke-linecap="round" stroke-linejoin="round"/>
+        </svg>
+        <strong>Term Nee</strong>
+      </a>
+      <nav class="nav" aria-label="เมนูหลัก">
+        <a href="#plan">แผนการเรียน</a>
+        <a href="#schedule">ตารางเรียน</a>
+        <a href="#grades">เกรดจริง</a>
+        <a href="#gpa">ลองเกรด</a>
+        <a href="#scores">คิดคะแนน</a>
+      </nav>
+      <div class="header-actions">
+        <button id="data-button" class="button small secondary" type="button" aria-label="Import นำเข้าข้อมูล">Import</button>
+        <details class="profile-menu" id="profile-menu">
+          <summary aria-label="เมนูโปรไฟล์"><span id="profile-avatar" class="profile-avatar" aria-hidden="true">TN</span></summary>
+          <div class="profile-dropdown">
+            <div class="profile-heading"><strong id="profile-name">โปรไฟล์ของฉัน</strong><p id="profile-contact"></p></div>
+            <button data-act="profile-edit" type="button">ปรับแต่งโปรไฟล์</button>
+            <button data-act="settings" type="button">คณะและหลักสูตร</button>
+            <button data-act="data" type="button">นำเข้าและสำรองข้อมูล</button>
+            <button id="install-button" type="button" hidden>ติดตั้งแอป</button>
+            <button id="sign-out" type="button">ออกจากระบบ</button>
+          </div>
+        </details>
+      </div>
+    </div>
+  </header>
+  <main id="main" tabindex="-1" lang="th"><p class="helper" role="status">กำลังโหลดแผนการเรียน…</p></main>
+  <footer class="footer">
+    <span id="sync-status" role="status" lang="th">กำลังเชื่อมต่อบัญชี…</span>
+    <a href="https://www.reg.chula.ac.th/admissions/thai/bprograms/" target="_blank" rel="noopener">หลักสูตรจุฬาฯ</a>
+    <a href="https://cugetreg.com/T/courses" target="_blank" rel="noopener">CU Get Reg</a>
+    <a href="/privacy">ความเป็นส่วนตัว</a>
+  </footer>
+  <dialog id="dialog" aria-labelledby="dialog-title" lang="th"></dialog>
+  <div id="notice" role="status" aria-live="polite" lang="th"></div>
+</body>
+</html>
