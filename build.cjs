@@ -14,7 +14,7 @@ function inlineScripts(source) {
 }
 
 function html() {
-  const licenses = ['ANUPHAN-OFL.txt', 'PROMPT-OFL.txt', 'NEWSREADER-OFL.txt'].map(read).join('\n\n').replace(/-->/g, '-- >');
+  const licenses = ['ANUPHAN-OFL.txt', 'NEWSREADER-OFL.txt'].map(read).join('\n\n').replace(/-->/g, '-- >');
   return inlineScripts(inlineStyles(read('dist/index.html')))
     .replace('</head>', () => `<!--\n${licenses}\n-->\n</head>`);
 }
