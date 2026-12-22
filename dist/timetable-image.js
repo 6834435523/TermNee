@@ -142,21 +142,18 @@
     const maxTitleLines = bw < (isPortrait ? 185 : 220) ? 2 : 1;
     const titleLines = wrapLines(ctx, e.course.name, innerW, maxTitleLines);
 
-    const timeText = `${e.start}–${e.end}`;
-    const detailText = opts.showDetails
-      ? [e.course.section ? `Sec ${e.course.section}` : '', e.location || ''].filter(Boolean).join(' · ')
-      : '';
-    const fullMeta = [timeText, detailText].filter(Boolean).join(' · ');
+    // The hour axis already shows timing. Reserve space only for visible details.
+    const details = opts.showDetails
+      ? [e.course.section ? `Sec ${e.course.section}` : '', e.location].filter(Boolean)
+      : [];
+    const metaFont = `500 ${metaSize}px ${fontFamily}`;
+    ctx.font = metaFont;
+    const available = Math.floor((bh - titleLines.length * lineH - 8) / metaH);
+    const combined = details.join(' · ');
+    const metaLines = !combined || available < 1 ? [] :
+      ctx.measureText(combined).width <= innerW ? [combined] : details.slice(-available);
 
-    ctx.font = `500 ${metaSize}px ${fontFamily}`;
-    const fullFits = ctx.measureText(fullMeta).width <= innerW;
-    const metaLine = fullFits ? fullMeta : timeText;
-    const extraRoom = !fullFits && opts.showDetails && e.location ? e.location : '';
-
-    const showMeta = bh >= (titleLines.length * lineH + metaH + 8);
-    const showRoomLine = showMeta && !!extraRoom && bh >= (titleLines.length * lineH + metaH * 2 + 8);
-
-    const contentH = titleLines.length * lineH + (showMeta ? metaH : 0) + (showRoomLine ? metaH - 1 : 0);
+    const contentH = titleLines.length * lineH + metaLines.length * metaH;
     let ty = by + (bh - contentH) / 2 + titleSize - 1;
 
     ctx.font = `700 ${titleSize}px ${fontFamily}`;
@@ -165,17 +162,11 @@
       ty += lineH;
     }
 
-    if (showMeta) {
-      ctx.font = `500 ${metaSize}px ${fontFamily}`;
-      ctx.globalAlpha = 0.88;
-      ctx.fillText(truncate(ctx, metaLine, innerW), bx + padL, ty + 1);
+    ctx.font = metaFont;
+    ctx.globalAlpha = 0.88;
+    for (const line of metaLines) {
+      ctx.fillText(truncate(ctx, line, innerW), bx + padL, ty + 1);
       ty += metaH;
-    }
-
-    if (showRoomLine) {
-      ctx.font = `500 ${metaSize - 0.5}px ${fontFamily}`;
-      ctx.globalAlpha = 0.8;
-      ctx.fillText(truncate(ctx, extraRoom, innerW), bx + padL, ty);
     }
 
     ctx.restore();

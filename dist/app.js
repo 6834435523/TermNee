@@ -823,7 +823,7 @@
         const compact = minutes < 60;
         const narrow = !compact && minutes < 90;
         const bottomLabel = minutes >= 90 ? subLabel : (minutes >= 60 ? location : '');
-        return `<button type="button" class="agenda-event tone-${entry.color}${compact ? ' agenda-compact' : narrow ? ' agenda-narrow' : ''}${clashes.has(`${entry.course.id}-${entry.index}`) ? ' clash' : ''}" data-act="edit" data-id="${escape(entry.course.id)}" data-motion-meeting="${escape(entry.course.id)}-${entry.index}" data-motion-clash="${clashes.has(`${entry.course.id}-${entry.index}`)}" style="--start:${start}%;--span:${width}%;--lane:${entry.lane}" title="${escape(details)}" aria-label="${escape(details)}"><strong lang="en">${escape(compact ? entry.course.code : entry.course.name)}</strong><time>${escape(compact ? entry.start : time)}</time>${bottomLabel ? `<small>${escape(bottomLabel)}</small>` : ''}</button>`;
+        return `<button type="button" class="agenda-event tone-${entry.color}${compact ? ' agenda-compact' : narrow ? ' agenda-narrow' : ''}${clashes.has(`${entry.course.id}-${entry.index}`) ? ' clash' : ''}" data-act="edit" data-id="${escape(entry.course.id)}" data-motion-meeting="${escape(entry.course.id)}-${entry.index}" data-motion-clash="${clashes.has(`${entry.course.id}-${entry.index}`)}" style="--start:${start}%;--span:${width}%;--lane:${entry.lane}" title="${escape(details)}" aria-label="${escape(details)}"><strong lang="en">${escape(compact ? entry.course.code : entry.course.name)}</strong>${bottomLabel ? `<small>${escape(bottomLabel)}</small>` : ''}</button>`;
       }).join('');
       return `<div class="agenda-row"><h3 class="agenda-day">${day}</h3><div class="agenda-track" style="--lanes:${lanes}">${cards}</div></div>`;
     }).join('');

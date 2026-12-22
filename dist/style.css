@@ -513,12 +513,13 @@ progress::-webkit-progress-value { border-radius: 999px; background: linear-grad
 .agenda-event:hover { z-index: 3; filter: saturate(1.2); }
 .agenda-event:focus-visible { z-index: 3; }
 .agenda-event.clash { border-color: #cc6989; border-left-color: #a52b52; }
-.agenda-event strong, .agenda-event time, .agenda-event small { max-width: 100%; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.agenda-event strong, .agenda-event small { max-width: 100%; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .agenda-event strong { font-size: .79rem; font-weight: 700; line-height: 1.2; }
-.agenda-event time, .agenda-event small { font-size: .71rem; line-height: 1.15; }
+.agenda-event small { font-size: .71rem; line-height: 1.15; }
+.agenda-narrow { padding-block: .12rem; }
 .agenda-narrow strong { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; white-space: normal; }
 .agenda-compact { padding-inline: .18rem; }
-.agenda-compact strong, .agenda-compact time { font-size: .62rem; }
+.agenda-compact strong { font-size: .62rem; }
 .agenda-scroll:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
 .agenda-event { transition: transform .16s var(--ease), box-shadow .16s var(--ease); }
 .agenda-event:hover { transform: translateY(-1.5px); box-shadow: var(--shadow-md); }
