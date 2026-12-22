@@ -1082,7 +1082,7 @@
       const plans = programOptions.filter(p => p.name === name)
         .flatMap(p => p.revisions.flatMap(rev => paths.all(p, rev))).filter(a => a.blocks.length);
       const status = plans.some(a => paths.canSeed(a, a.from || a.intakes[0]))
-        ? 'เติมวิชาได้เมื่อรุ่นตรง' : plans.length ? 'ดูผังอ้างอิงเท่านั้น' : 'ยังไม่พบผังที่ยืนยันได้';
+        ? 'เติมวิชาอัตโนมัติ' : plans.length ? 'ดูผังอ้างอิง' : 'เพิ่มวิชาเอง';
       return name + ' · ' + status;
     }
     const variants = programOptions.filter(item => item.name === draft.field);

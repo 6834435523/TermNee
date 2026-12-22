@@ -536,9 +536,9 @@
     "ขั้นตอน": "Steps",
     "รายชื่อจากทะเบียน": "Registrar list",
     "ดูผังได้": "Roadmap available",
-    "ยังไม่พบผังที่ยืนยันได้": "No verified roadmap",
-    "เติมวิชาได้เมื่อรุ่นตรง": "Auto-fill for verified cohorts",
-    "ดูผังอ้างอิงเท่านั้น": "Reference only"
+    "เพิ่มวิชาเอง": "Add courses manually",
+    "เติมวิชาอัตโนมัติ": "Auto-fill",
+    "ดูผังอ้างอิง": "Reference only"
   };
   const th = {
     "Language Courses": "วิชาภาษา",
