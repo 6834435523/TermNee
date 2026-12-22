@@ -1,19 +1,39 @@
-# Term Nee · เทอมนี้
+# Term Nee (เทอมนี้)
 
-> สำเนาทดสอบในเครื่องจากรุ่น 21 เพิ่มตัวเลือกฉบับหลักสูตร ปีเข้า และแผนย่อย ดู [คู่มือและข้อจำกัด](LOCAL.md) และเปิด [ตารางรายวิชาและแหล่งอ้างอิง](coverage.html) ในเบราว์เซอร์เพื่อตรวจข้อมูลที่ใช้ได้และส่วนที่ยังขาด ข้อมูลด้านล่างเป็นเอกสารเดิมของรุ่น 21
+Academic study planner for Chulalongkorn University students — plan courses across semesters, build conflict-free timetables, track credits and GPAX, and browse curriculum roadmaps with official references.
 
-เว็บวางแผนเรียนสำหรับนิสิตจุฬาฯ ทุกคณะ ตั้งค่าสาขา ระบบการศึกษา และหน่วยกิตของแผนได้ มีผังสำเร็จรูปสำหรับวิทยาการคอมพิวเตอร์ หลักสูตรปี 2566 โปรแกรมเอกเดี่ยว แบบสหกิจศึกษา
+Live app: **[termnee.cu-planner.workers.dev](https://termnee.cu-planner.workers.dev)**
 
-- `npm run dev` เปิดที่ `http://127.0.0.1:4173/__local-demo` ต้องใช้ Node.js 22.13 ขึ้นไป ข้อมูลทดลองจะอยู่ในหน่วยความจำจนกว่าจะปิดโปรแกรม
-- `npm run build` รวมหน้าเว็บและตัวเชื่อม CU Get Reg เป็น Cloudflare Worker ที่ `dist/server/index.js`
-- `npm test` ทดสอบการเข้าสู่ระบบด้วย Google จำลอง สิทธิ์ในฐานข้อมูล การตรวจไฟล์สำรอง และโควตาการค้น
+## Features
 
-เว็บจริงต้องมี OAuth client ประเภท Web application ใน Google Auth Platform และ D1 binding ชื่อ `DB` ตั้งค่า `GOOGLE_CLIENT_ID` และ `GOOGLE_CLIENT_SECRET` ในสภาพแวดล้อมของ Sites และลงทะเบียน URL กลับเป็น `https://comsci-cu-planner.glazedbaron256.chatgpt.site/auth/google/callback` สำหรับเปิดให้เพื่อนใช้ให้ตั้ง Audience เป็น External และตรวจสถานะพร้อมใช้งานจาก Google ก่อนเผยแพร่
+- **Semester & Curriculum Planning** — Supports faculties and study paths with English course titles, revision/cohort selectors, and roadmaps (including Computer Science B.Sc. 2023 / 2566 single-major co-op).
+- **Timetable Builder** — Build and inspect weekly schedules with section choices and conflict awareness.
+- **GPAX & Honors Forecasting** — Track grades, credits, and projected GPAX against degree targets.
+- **Course Search Integration** — Queries [CU Get Reg](https://cugetreg.com/about) via a read-only API using only course keywords, type, and term (grades, scores, and personal plans are never sent).
+- **Private Cloud Sync** — Sign in with Google to save plans, grades, and preferences to Cloudflare D1 per account, with JSON backup import/export.
 
-เกรด คะแนน และแผนบันทึกในฐานข้อมูลตามบัญชี Google ผู้ใช้เปิดแผนเดิมจากเครื่องเดิมและกดยืนยันการนำเข้าได้ผ่านเมนูจัดการข้อมูล
+## Development
 
-แผนรายเทอมอ้างอิงจาก [หน้า ComSci จุฬาฯ](https://www.math.sc.chula.ac.th/th/program/undergraduate/computer-science/current-students/) และ [ผังเอกเดี่ยวแบบสหกิจ ฉบับมกราคม 2569](https://drive.google.com/file/d/1mrOvIUYv_1EWPC4yVzjpcksJIOolpEMW/view?usp=sharing) วิชาศึกษาทั่วไปในผังมีหกช่อง ผู้ใช้แก้หมวดของวิชาที่เลือกได้เพื่อให้ตรงกับหลักสูตร
+Requires **Node.js 22.13+**.
 
-คำค้นรายวิชา ประเภท และเทอมจะส่งไปที่ [CU Get Reg](https://cugetreg.com/about) ผ่าน API แบบอ่านอย่างเดียว แอปไม่นำข้อมูลเกรด คะแนน หรือตารางส่วนตัวไปส่งกับคำค้น
+- `npm run dev` — Run a local demo at `http://127.0.0.1:4173/__local-demo` (in-memory data, resets on restart).
+- `npm run build` — Bundle the web app, assets, and API proxy into a Cloudflare Worker at `dist/server/index.js`.
+- `npm test` — Run curriculum and worker test suites (mocked Google OAuth, D1 permissions, backup validation, and catalog rate limits).
 
-GPAX และเป้าเกียรตินิยมเป็นตัวช่วยวางแผน ควรเทียบผลและเงื่อนไขตามรุ่นจาก [สำนักงานการทะเบียน](https://www.reg.chula.ac.th/th/information/regulations/) โดยเฉพาะกรณีมีวิชาเรียนซ้ำ หน่วยกิตโอน หรือระยะเวลาศึกษาพิเศษ
+## Deployment (Cloudflare Workers)
+
+1. Create a **D1** database and bind it as `DB` in `wrangler.jsonc`. Apply the schema from `drizzle/0000_account_plans.sql`.
+2. Create an **OAuth 2.0 Web Application** client in Google Auth Platform with:
+   - Authorized redirect URI: `https://termnee.cu-planner.workers.dev/auth/google/callback`
+   - Audience set to **External** (when opening to other students).
+3. Configure production runtime variables/secrets on the Worker:
+   - Secret: `GOOGLE_CLIENT_ID`
+   - Secret: `GOOGLE_CLIENT_SECRET`
+   - Var: `GOOGLE_REDIRECT_URI` (`https://termnee.cu-planner.workers.dev/auth/google/callback`)
+
+## References & Notes
+
+- Term roadmaps for Computer Science reference the [Department of Mathematics & Computer Science, Chulalongkorn University](https://www.math.sc.chula.ac.th/th/program/undergraduate/computer-science/current-students/).
+- Course metadata lookups use [CU Get Reg](https://cugetreg.com/about).
+- GPAX and honors calculations are planning aids; always verify official rules and eligibility with the [Office of the Registrar](https://www.reg.chula.ac.th/th/information/regulations/) (especially for retaken courses, transferred credits, or special study periods).
+- Additional local testing notes are in [`LOCAL.md`](LOCAL.md), and the curriculum coverage report is in [`coverage.html`](coverage.html).
