@@ -160,6 +160,7 @@
     "กดคาบเรียนเพื่อเปลี่ยนเซกชันหรือเวลา": "Select a class to change its section or time",
     "ค้นเวลาและเซกชันของวิชาในเทอมนี้จาก": "Look up this term’s classes and sections on",
     "ค้นเวลาเรียนและเวลาสอบ": "Find classes and exams",
+    "บันทึกรูปตาราง": "Save image",
     "ค้นหาและเพิ่มวิชา": "Find and add a course",
     "รายวิชาในตาราง": "Scheduled courses",
     "ยังไม่ประกาศเวลา": "Time not announced",
