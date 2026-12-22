@@ -30,11 +30,14 @@ function worker() {
   const manifest = read('dist/term-nee.webmanifest');
   const serviceWorker = read('term-nee-sw.js');
   const icons = JSON.parse(read('pwa-icons.json'));
-  const version = createHash('sha256').update(document).update(landing).update(manifest).update(serviceWorker).update(JSON.stringify(icons)).digest('hex').slice(0, 16);
+  const ogImagePath = path.join(directory, 'dist', 'og-image.png');
+  const ogImage = fs.existsSync(ogImagePath) ? { '/og-image.png': { contentType: 'image/png', base64: fs.readFileSync(ogImagePath).toString('base64') } } : {};
+  const version = createHash('sha256').update(document).update(landing).update(manifest).update(serviceWorker).update(JSON.stringify(icons)).update(JSON.stringify(ogImage)).digest('hex').slice(0, 16);
   const files = {
     '/term-nee.webmanifest': { contentType: 'application/manifest+json; charset=utf-8', body: manifest },
     '/term-nee-sw.js': { contentType: 'text/javascript; charset=utf-8', body: serviceWorker.replace('__BUILD_VERSION__', version) },
     ...Object.fromEntries(Object.entries(icons).map(([name, base64]) => [`/icons/${name}`, { contentType: 'image/png', base64 }])),
+    ...ogImage,
   };
   return `const appHtml = ${JSON.stringify(document)};\nconst landingHtml = ${JSON.stringify(landing)};\nconst securityPolicy = ${JSON.stringify(contentPolicy(document))};\nconst landingPolicy = ${JSON.stringify(contentPolicy(landing))};\nconst publicFiles = ${JSON.stringify(files)};\n${read('dist/plan-data.js')}\n${read('google-auth.mjs')}\n${read('catalog-worker.mjs')}`;
 }
