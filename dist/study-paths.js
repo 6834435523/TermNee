@@ -17,7 +17,10 @@
       for (const [code,name,credits,kind,max] of items) {
         const group = kind === 'elective' ? 'major' : kind;
         if (!code) (selections[term] ||= []).push([group, credits, name, max]);
-        else rows.push({code,name,credits,group,term});
+        else if (a.yearCourse?.code===code) {
+          // Keep the workload in both cards, register the full course only once.
+          if (term===a.yearCourse.term) rows.push({code,name,credits:a.yearCourse.credits,group,term});
+        } else rows.push({code,name,credits,group,term});
       }
     }
     const program = programs.find(p => p.key === a.key);
@@ -27,8 +30,20 @@
       add(y, 0, a.terms[2*y-2]);
       add(y, 1, a.terms[2*y-1]);
       add(y, 2, a.summers?.[y]);
+      // A summer placement may be registered for credit in a later semester.
+      if (a.summerActivity?.[y] && !a.summers?.[y]?.length)
+        blocks.push({year:y, period:2, term:3*y-1, items:[], activity:a.summerActivity[y]});
     }
     const plan = {...a, blocks, rows, selections};
+    if(a.genEdRequirement!=null){
+      const planned=blocks.flatMap(b=>b.items)
+        .filter(r=>['gened','language','special'].includes(r[3]))
+        .reduce((sum,r)=>sum+r[2],0);
+      plan.genEdPlanned=planned;
+      const extra=planned-a.genEdRequirement;
+      plan.note='Gen Ed ตามโครงสร้าง '+a.genEdRequirement+' นก. • ในผัง '+planned+' นก.'+
+        (extra>0?' (เพิ่ม '+extra+' นก. ในผัง เกณฑ์จบคงเดิม)':'')+' • '+a.note;
+    }
     if(byId.has(a.id)) throw new Error('Duplicate study path '+a.id);
     const key = a.key + ':' + a.rid;
     if (!byRevision.has(key)) byRevision.set(key, []);
@@ -37,7 +52,11 @@
   }
   plans.forEach(register);
   const cs = programs.find(p=>p.key==='3377');
-  register({key:cs.key,rid:'4795',revision:2566,id:'coop',track:'เอกเดี่ยว แบบสหกิจศึกษา',source:flowchart,source2:source,intakes:[],note:'อ้างอิงผังฉบับมกราคม 2569 ของภาควิชา',terms:[],...groupCourses(courses,4)});
+  register({key:cs.key,rid:'4795',revision:2566,id:'coop',track:'เอกเดี่ยว แบบสหกิจศึกษา',
+    source:flowchart,source2:source,intakeSources:['https://drive.google.com/file/d/1oQ1wlsSyS-lnxP-1INQGVpeDsSP7wdkE/view'],intakes:[2566],from:2566,
+    summerActivity:{3:'เริ่มสหกิจศึกษา • ลงทะเบียน 2301498 ปี 4 ภาคต้น'},
+    goal:136,total:136,note:'ใช้ผัง ม.ค. 2569 แทนการแบ่งช่องเลือกและ Gen Ed ในตาราง ต.ค. 2568 • เริ่มสหกิจศึกษาฤดูร้อนปี 3 ลงทะเบียนปี 4 ภาคต้น • Gen Ed V และ VI เป็นช่องสำหรับกลุ่มพิเศษในแอป',
+    ...groupCourses(courses,4)});
   function groupCourses(list,years) {
     const at = n => list.filter(row=>row.term===n).map(row=>[row.code || '', row.name || row.code, row.credits, row.group || 'required']);
     return {terms:Array.from({length:2*years},(_,i)=>at(3*Math.floor(i/2)+i%2)),
@@ -82,7 +101,7 @@
     return choice(p,rev,plan.year).options.find(a=>a.id===id || (a.legacy && plan.planMode.startsWith('personal-') && plan.seededTemplate));
   }
   function canSeed(a,year) {
-    return !!a && !a.partial && !a.discrepancies?.length && (a.id==='coop' || a.from && year>=a.from || a.intakes.includes(year));
+    return !!a && !a.partial && !a.discrepancies?.length && (a.from && year>=a.from || a.intakes.includes(year));
   }
   window.StudyPaths={programs,byId,labels,all,timing,choice,forPlan,canSeed};
 })();

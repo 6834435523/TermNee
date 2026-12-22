@@ -15,12 +15,12 @@
   const lookup = new Map(courses.map(course => [course.id, course]));
   const courseNames = new Map(courses.filter(course => course.code).map(course => [course.code, course.name]));
   Object.values(templates.terms).forEach(term => Object.entries(term).forEach(([code, entry]) => courseNames.set(code, entry.name)));
-  const legacyStorageKey = 'comsci-cu-planner-v1';
   const main = document.querySelector('#main');
   const dialog = document.querySelector('#dialog');
   const notice = document.querySelector('#notice');
   const syncStatus = document.querySelector('#sync-status');
   const nav = document.querySelector('.nav');
+  const topbar = nav.closest('.topbar');
   const profileMenu = document.querySelector('#profile-menu');
   let scheduleLookup;
   const scheduleAttempts = new Map();
@@ -46,7 +46,7 @@
   const bangkokDate = new Intl.DateTimeFormat('sv-SE', { timeZone: 'Asia/Bangkok', year: 'numeric', month: '2-digit', day: '2-digit' });
   const examDate = new Intl.DateTimeFormat('en-GB', { timeZone: 'Asia/Bangkok', day: 'numeric', month: 'short', year: 'numeric' });
   const numberFormat = new Intl.NumberFormat('en-GB', { maximumFractionDigits: 2 });
-  const pageNames = ['plan', 'schedule', 'grades', 'gpa', 'scores'];
+  const pageNames = ['plan', 'roadmap', 'schedule', 'grades', 'gpa', 'scores'];
   const defaultScores = [
     { name: 'คะแนนเก็บ', weight: '30', max: '30', score: '' },
     { name: 'กลางภาค', weight: '30', max: '30', score: '' },
@@ -83,15 +83,6 @@
       plan.term = period < 0 ? dates.length - 1 : period;
     }
     return plan;
-  }
-
-  function browserBackup() {
-    try {
-      const raw = localStorage.getItem(legacyStorageKey);
-      return raw ? planData.validate(JSON.parse(raw), 'comsci', lookup) : null;
-    } catch {
-      return null;
-    }
   }
 
   function isComSci() {
@@ -134,7 +125,7 @@
         syncStatus.textContent = dirty ? 'กำลังบันทึก…' : 'บันทึกแล้ว';
       } catch {
         dirty = true;
-        syncStatus.textContent = 'บันทึกไม่สำเร็จ ลองอีกครั้งในเมนู Import';
+        syncStatus.textContent = 'บันทึกไม่สำเร็จ ลองอีกครั้งในเมนูโปรไฟล์ → สำรองข้อมูล';
       }
     })();
     saving = task;
@@ -191,9 +182,27 @@
     const target = active.getBoundingClientRect();
     navIndicator.style.width = `${target.width}px`;
     navIndicator.style.height = `${target.height}px`;
-    navIndicator.style.transform = `translate(${target.left - bounds.left}px, ${target.top - bounds.top}px)`;
+    navIndicator.style.transform = `translate(${target.left - bounds.left - nav.clientLeft}px, ${target.top - bounds.top - nav.clientTop}px)`;
     nav.dataset.indicator = 'on';
   }
+
+  // Accumulate short scrolls and ignore overscroll at either edge.
+  let headerScrollY = window.scrollY;
+  function updateHeader() {
+    const maxY = document.documentElement.scrollHeight - window.innerHeight;
+    const y = Math.max(0, Math.min(window.scrollY, maxY));
+    const delta = y - headerScrollY;
+    if (y <= 8 || profileMenu.open || dialog.open || delta <= -5) {
+      topbar.classList.remove('is-hidden');
+    } else if (delta >= 10) {
+      topbar.classList.add('is-hidden');
+    } else {
+      return;
+    }
+    headerScrollY = y;
+  }
+  topbar.addEventListener('focusin', () => topbar.classList.remove('is-hidden'));
+  window.addEventListener('scroll', updateHeader, { passive: true });
 
   function reveal(node, distance, duration, delay) {
     animate(node, [{ opacity: 0, transform: `translateY(${distance}px)` }, { opacity: 1, transform: 'none' }], duration, delay);
@@ -610,6 +619,19 @@
       <ul>${items.map(([group, credits, label]) => `<li class="row wrap"><span>${escape(label || labels[group])}${credits ? ` · ${unit(credits)} หน่วยกิต` : ''}</span><button type="button" class="text-button" data-act="catalog" data-value="${escape(group)}">เพิ่มวิชา</button></li>`).join('')}</ul></section>`;
   }
 
+  function curriculumNotice() {
+    const a = activeCurriculum();
+    if (a) {
+      const shared = a.sharedYear === terms[state.term].year ? ' • ' + escape(a.unplaced[0][1]) : '';
+      if (paths.canSeed(a, state.year) && !shared) return '';
+      return `<p class="helper">${paths.canSeed(a,state.year) ? 'แผนส่วนตัว' : 'แผนส่วนตัวยังไม่ได้เติมรายวิชาอัตโนมัติ'}${shared} · <a href="#roadmap">ดู${a.blocks.length ? 'รายวิชาในผังอ้างอิง' : 'โครงสร้างหลักสูตร'}</a></p>`;
+    }
+    const { program, tracks } = academicChoice(academicDraft());
+    if (!program) return '';
+    const available = tracks.filter(t => t.blocks.length).length;
+    return `<div class="helper">แผนส่วนตัว · ${available ? 'มีผังให้เลือก '+available+' แผนสำหรับฉบับนี้ การเปิดผังจะแยกจากแผนส่วนตัวเดิม' : tracks.length ? 'มีข้อมูลโครงสร้าง ยังไม่มีผังรายภาค' : 'ยังไม่มีผังรายภาคที่ยืนยันสำหรับฉบับและปีเข้านี้'} <button type="button" class="text-button" data-act="settings">ตรวจฉบับและเลือกแผนย่อย</button></div>`;
+  }
+
   function planPage(all, actual, progress) {
     const rows = all.filter(course => course.term === state.term);
     const validRows = rows.filter(course => course.code && !['W', 'V'].includes(course.grade));
@@ -623,7 +645,7 @@
       return `<div class="progress-item"><div class="row"><span>${group.name}</span><strong class="nowrap">${isComSci() ? `${unit(passed)} / ${group.credits}` : `${unit(passed)} credits`}</strong></div>${isComSci() ? `<progress aria-label="${group.name}" value="${Math.min(passed, group.credits)}" max="${group.credits}"></progress>` : ''}</div>`;
     }).join('');
     return `<header class="workspace-heading"><div><h1>แผนการเรียน</h1><p>${planLabel()}</p></div></header>
-      ${fullPath()}<div class="planner-stage">
+      <div class="planner-stage">
       <section class="overview" aria-label="สรุปผลการเรียน">
         <article class="overview-card overview-credits"><div><h2>${isComSci() ? 'หน่วยกิตครบตามหมวด' : 'หน่วยกิตที่ผ่าน'}</h2><p class="overview-value">${unit(progress.accepted)} <small>${goal ? `/ ${unit(goal)} ` : ''}${!goal && progress.accepted === 1 ? 'credit' : 'credits'}</small></p>
         ${goal ? `<p class="overview-note">${progress.accepted >= goal ? 'ถึงเป้าหน่วยกิตแล้ว' : `${quantity(goal - progress.accepted, 'credit')} remaining`}</p>` : '<button type="button" class="text-button overview-note" data-act="settings">ตั้งเป้าหน่วยกิต</button>'}</div>
@@ -632,7 +654,8 @@
         <article class="overview-card overview-term"><h2>GPA เทอมที่เลือก</h2><p class="overview-value">${decimal(termGpa.average)}</p><p class="overview-note">${termLabel(state.term, true)}</p></article>
       </section>
       <section class="card planner-sheet"><div class="card-head list-heading"><div><h2>รายวิชาตามเทอม</h2><p class="helper">${quantity(validRows.length, 'course')} · ${quantity(scheduleCredits, 'credit')}</p></div><button class="button" data-act="catalog" type="button"><span class="add-icon" aria-hidden="true"></span>เพิ่มวิชา / วิชาเลือก</button></div>
-      <div class="term-bar">${termPicker('plan-term')}<div class="actions">${pausedButton()}<button class="text-button" data-act="settings" type="button">คณะและหลักสูตร</button></div></div>
+      <div class="term-bar">${termPicker('plan-term')}<div class="actions">${pausedButton()}<a href="#roadmap" class="text-button">ผังรายเทอมทั้งหมด</a><button class="text-button" data-act="settings" type="button">คณะและหลักสูตร</button></div></div>
+      ${curriculumNotice()}
       ${rows.length ? `<div class="course-list-heading" aria-hidden="true"><span>รายวิชา</span><span>สถานะ / เกรด</span><span></span></div><ul class="course-list" aria-label="รายวิชาตามเทอม">${rows.map(course => `<li class="course-row">
         ${courseIdentity(course, true)}
         ${course.code ? `<span class="plan-result ${resultTone(course)}">${escape(currentResult(course) || termStatus)}</span><button data-act="edit" data-id="${escape(course.id)}" class="text-button row-edit" type="button" aria-label="แก้ไข ${escape(course.name)}">แก้ไข</button>` :
@@ -642,6 +665,51 @@
       </section><aside class="stack planner-details"><section class="card stack"><div><h2>หน่วยกิตตามหมวด</h2><p class="helper">รวมจากวิชาที่ผ่านแล้ว</p></div>${bars}</section>
       <section class="card stack"><h2>เอกสารหลักสูตร</h2>${isComSci() ? `<p class="helper">เอกเดี่ยว แบบสหกิจศึกษา</p>${courseLink(flowchart, 'ดูผังรายเทอมจากภาควิชา')}${courseLink(source, 'ดูโครงสร้างและหมวดวิชา')}` :
         `${activeCurriculum() ? courseLink(escape(activeCurriculum().source), 'ดูผังจากคณะ') : ''}${courseLink(directory, 'ดูรายชื่อหลักสูตรจุฬาฯ')}`}</section></aside></div>`;
+  }
+
+  function roadmapPage(all, actual, progress) {
+    const a = activeCurriculum();
+    if (a) {
+      return `<header class="workspace-heading roadmap-heading"><div><h1>ผังรายเทอมทั้งหลักสูตร</h1><p>${planLabel()}</p></div><a href="#plan" class="button secondary small">กลับไปหน้าแผนรายเทอม</a></header>${fullPath()}`;
+    }
+    const totalYears = state.profile?.years || 4;
+    const grouped = new Map();
+    for (const course of all) {
+      if (!grouped.has(course.term)) grouped.set(course.term, []);
+      grouped.get(course.term).push(course);
+    }
+    const populatedTerms = [...grouped.keys()].sort((x, y) => x - y);
+    const yearsWithCourses = [...new Set(populatedTerms.map(t => terms[t]?.year).filter(Boolean))];
+    const yearSections = yearsWithCourses.map(yearNum => {
+      const yearTermIds = populatedTerms.filter(t => terms[t]?.year === yearNum);
+      const yearCredits = yearTermIds.reduce((sum, tid) => sum + grouped.get(tid).filter(c => !['W', 'V'].includes(c.grade)).reduce((s, c) => s + (c.credits || 0), 0), 0);
+      const cards = yearTermIds.map(termId => {
+        const items = grouped.get(termId);
+        const credits = items.filter(c => !['W', 'V'].includes(c.grade)).reduce((sum, c) => sum + (c.credits || 0), 0);
+        const current = state.term === termId;
+        const status = learningStatus(termId);
+        return `<article class="path-block ${current ? 'path-current' : ''}">
+          <header><h3>${periodLabel(terms[termId])}</h3><span>${unit(credits)} นก.</span></header>
+          <ul>${items.map(c => `<li><span><small>${escape(c.code || 'วิชาเลือก')} · ${escape(groups[c.group]?.name || c.group)}</small>${escape(c.name)}</span><b>${unit(c.credits)}</b></li>`).join('')}</ul>
+          <div class="path-block-foot"><span class="helper">${escape(status)}</span><button type="button" class="text-button" data-act="path-term" data-value="${termId}">${current ? 'เทอมที่เลือกอยู่' : 'เปิดเทอมนี้'} →</button></div>
+        </article>`;
+      }).join('');
+      return `<section class="path-year-section" data-path-year="${yearNum}">
+        <div class="path-year-head"><div class="path-year-title"><span class="path-year-badge">ปี ${yearNum}</span><h3>ชั้นปีที่ ${yearNum}</h3></div><span class="path-year-meta">${yearTermIds.length} ภาคการศึกษา · ${unit(yearCredits)} หน่วยกิต</span></div>
+        <div class="path-year-grid">${cards}</div>
+      </section>`;
+    }).join('');
+    const docs = isComSci()
+      ? `${courseLink(flowchart, 'ดูผังรายเทอมจากภาควิชา')}${courseLink(source, 'ดูโครงสร้างและหมวดวิชา')}`
+      : courseLink(directory, 'ดูรายชื่อหลักสูตรจุฬาฯ');
+    return `<header class="workspace-heading roadmap-heading"><div><h1>ผังรายเทอมทั้งหลักสูตร</h1><p>${planLabel()}</p></div><a href="#plan" class="button secondary small">กลับไปหน้าแผนรายเทอม</a></header>
+      <section class="card stack path">
+        <header><h2>${isComSci() ? 'ผังรายเทอมหลักสูตรวิทยาการคอมพิวเตอร์' : 'ภาพรวมรายวิชาตลอดหลักสูตร'}</h2><strong>${unit(progress.accepted)}${creditGoal() ? ` / ${unit(creditGoal())}` : ''} หน่วยกิตที่ผ่าน</strong></header>
+        ${curriculumNotice()}
+        <p class="helper">กด "เปิดเทอมนี้" เพื่อเข้าไปจัดการรายวิชาหรือเกรดของเทอมนั้น</p>
+        <div class="actions"><button class="text-button" type="button" data-act="settings">เปลี่ยนคณะ / หลักสูตร</button><div class="path-links">${docs}</div></div>
+        ${yearsWithCourses.length ? `<div class="path-nav" aria-label="ไปยังชั้นปี">${yearsWithCourses.map(y => `<button type="button" data-act="path-year" data-value="${y}" class="text-button">ปี ${y}</button>`).join('')}</div><div class="path-years">${yearSections}</div>` : `<p class="empty">ยังไม่มีรายวิชาในแผนสำหรับ ${totalYears} ปี ลองเพิ่มวิชาหรือเลือกหลักสูตรที่มีผังตั้งต้น</p>`}
+      </section>`;
   }
 
   function withDefaultSchedule(course) {
@@ -684,10 +752,14 @@
     const today = (new Date().getDay() + 6) % 7;
     const activeDay = scheduleDay ?? (entries.some(entry => entry.day === today) ? today : entries.length ? Math.min(...entries.map(entry => entry.day)) : Math.min(today, 4));
     const meetings = entries.filter(entry => entry.day === activeDay).sort((a, b) => a.start.localeCompare(b.start));
+    // On the day list, leave space only when classes actually break for the full hour.
+    const afternoon = meetings.findIndex(entry => math.minute(entry.start) >= 13 * 60);
+    const noonGap = afternoon > 0 && meetings.slice(0, afternoon).every(entry => math.minute(entry.end) <= 12 * 60);
+    const mobileCards = meetings.map((entry, index) => `<li${noonGap && index === afternoon ? ' class="after-noon-gap"' : ''}><button type="button" class="schedule-course tone-${entry.color}" data-act="edit" data-id="${escape(entry.course.id)}" data-motion-meeting="${escape(entry.course.id)}-${entry.index}" data-motion-clash="${clashes.has(`${entry.course.id}-${entry.index}`)}"><span class="meeting-time">${escape(entry.start)}<small>to ${escape(entry.end)}</small></span><span><strong lang="en">${escape(entry.course.name)}</strong><small>${[entry.course.section ? `Sec ${entry.course.section}` : '', entry.location].filter(Boolean).map(escape).join(' · ')}</small>${clashes.has(`${entry.course.id}-${entry.index}`) ? '<small class="bad">Time conflict</small>' : ''}</span></button></li>`);
     return `<div class="agenda-scroll" role="region" tabindex="0" aria-label="ตารางเรียนประจำสัปดาห์"><div class="agenda" style="--hours:${hours}"><div class="agenda-row agenda-header"><span class="agenda-day">วัน / เวลา</span><div class="agenda-hours">${hourLabels}</div></div>${dayRows}</div></div>
       <div class="agenda-mobile"><div class="day-picker" aria-label="วันเรียน">${(activeDay >= 5 ? days : displayDays).map((day, index) => `<button type="button" data-act="day" data-value="${index}" aria-label="${day}" aria-pressed="${index === activeDay}">${shortDays[index]}<small>${entries.filter(entry => entry.day === index).length}</small></button>`).join('')}</div>
       <div class="row day-header"><h3>${days[activeDay]}</h3><span class="helper">${quantity(meetings.length, 'class', 'classes')}</span></div>
-      ${meetings.length ? `<ul class="day-meetings">${meetings.map(entry => `<li><button type="button" class="schedule-course tone-${entry.color}" data-act="edit" data-id="${escape(entry.course.id)}" data-motion-meeting="${escape(entry.course.id)}-${entry.index}" data-motion-clash="${clashes.has(`${entry.course.id}-${entry.index}`)}"><span class="meeting-time">${escape(entry.start)}<small>to ${escape(entry.end)}</small></span><span><strong lang="en">${escape(entry.course.name)}</strong><small>${[entry.course.section ? `Sec ${entry.course.section}` : '', entry.location].filter(Boolean).map(escape).join(' · ')}</small>${clashes.has(`${entry.course.id}-${entry.index}`) ? '<small class="bad">Time conflict</small>' : ''}</span></button></li>`).join('')}</ul>` : '<p class="empty day-empty">วันนี้ไม่มีคาบเรียน</p>'}</div>`;
+      ${meetings.length ? `<ul class="day-meetings">${mobileCards.join('')}</ul>` : '<p class="empty day-empty">วันนี้ไม่มีคาบเรียน</p>'}</div>`;
   }
 
   function conflictNotice(conflicts) {
@@ -839,8 +911,8 @@
     const all = getCourses();
     const actual = math.gradeTotals(all.filter(recorded));
     const progress = creditProgress(all.filter(recorded));
-    const pages = { plan: planPage, schedule: schedulePage, grades: gradesPage, gpa: gpaPage, scores: scoresPage };
-    main.innerHTML = needsAcademicSetup() ? '<section class="card stack academic-welcome"><div><h1>เริ่มวางแผนการเรียน</h1><p class="helper">เลือกคณะ หลักสูตร และปีเข้าเพื่อเปิดแผนของคุณ</p></div><div class="actions"><button class="button" type="button" data-act="settings">เลือกคณะและหลักสูตร</button><button class="button secondary" type="button" data-act="data">นำเข้าไฟล์สำรอง</button></div></section>' : pages[selectedPage](all, actual, progress);
+    const pages = { plan: planPage, roadmap: roadmapPage, schedule: schedulePage, grades: gradesPage, gpa: gpaPage, scores: scoresPage };
+    main.innerHTML = needsAcademicSetup() ? '<section class="card stack academic-welcome"><div><h1>เริ่มวางแผนการเรียน</h1><p class="helper">เลือกคณะ หลักสูตร และปีเข้าเพื่อเปิดแผนของคุณ</p></div><div class="actions"><button class="button" type="button" data-act="settings">เลือกคณะและหลักสูตร</button></div></section>' : pages[selectedPage](all, actual, progress);
     enhanceSelects(main);
     nav.querySelectorAll('a').forEach(link => {
       if (link.hash === `#${selectedPage}`) link.setAttribute('aria-current', 'page'); else link.removeAttribute('aria-current');
@@ -927,7 +999,7 @@
     if (!a) return '';
     const sources = [...new Set([a.source,a.source2,a.intakeSource,...(a.intakeSources||[])].filter(Boolean))];
     return `<p class="helper">${escape(paths.timing(a))} · ${escape(a.pages || 'ผังจากคณะ')}</p>
-      ${a.partial || a.discrepancies?.length ? '<strong class="path-alert">ข้อมูลบางส่วนหรือยอดไม่ตรง • ใช้อ้างอิงเท่านั้น</strong>' : ''}
+      ${a.partial || a.discrepancies?.length ? '<strong class="path-alert">ข้อมูลยังไม่ครบหรือเอกสารขัดกัน • ใช้อ้างอิงเท่านั้น</strong>' : ''}
       <p class="helper">${escape(a.note)} ${escape(a.discrepancies?.join(' • '))}</p>
       <div class="path-links">${sources.filter(s=>/^https?:\/\//.test(s)).map((s,i)=>courseLink(escape(s),i?'เอกสารประกอบ '+i:'แหล่งที่มาหลัก')).join(' ')}</div>`;
   }
@@ -936,21 +1008,33 @@
     const a=activeCurriculum();
     if (!a) return `<section class="card stack path"><h2>แผนตลอดหลักสูตร</h2><p>ยังไม่มีผังที่ยืนยันสำหรับแผนนี้ รายวิชาด้านล่างเป็นข้อมูลส่วนตัว</p><button class="text-button" data-act="settings">ตรวจรุ่นและแผนย่อย</button></section>`;
     const list=items=>`<ul>${items.map(([code,name,credits,kind,max])=>`<li><span><small>${escape(code || 'ไม่ระบุรหัสตายตัว')} · ${escape(paths.labels[kind])}</small>${escape(name)}</span><b>${credits}${max!=null?'–'+escape(max):''}</b></li>`).join('')}</ul>`;
-    const card=({year,period,term,items})=>{
+    const card=({year,period,term,items,activity})=>{
       const annual=term===null;
       const current=annual ? terms[state.term].year===year : state.term===term;
-      const label='ปี '+year+' · '+(annual?'ตลอดปี':periodLabel(terms[term]));
+      const label=annual?'ตลอดปี':periodLabel(terms[term]);
       const low=items.reduce((s,r)=>s+r[2],0),high=items.reduce((s,r)=>s+(r[4]??r[2]),0);
-      return `<article data-path-year="${year}" class="path-block ${current?'path-current':''}"><header><h3>${label}</h3><span>${low}${low===high?'':'–'+high} นก.</span></header>${list(items)}
-        ${annual?'<p class="helper">เอกสารระบุรายปี นับครั้งเดียว</p>':`<button type="button" class="text-button" data-act="path-term" data-value="${term}">${current?'ดูเทอมที่เลือก':'เปิดเทอมนี้'} →</button>`}</article>`;
+      return `<article class="path-block ${current?'path-current':''}"><header><h3>${label}</h3><span>${activity?'กิจกรรม':low+(low===high?'':'–'+high)+' นก.'}</span></header>${activity?'<p>'+escape(activity)+'</p>':list(items)}
+        ${annual?'<p class="helper">เอกสารระบุรายปี นับครั้งเดียว</p>':`<div class="path-block-foot"><span class="helper">ปี ${year} · ${label}</span><button type="button" class="text-button" data-act="path-term" data-value="${term}">${current?'ดูเทอมที่เลือก':'เปิดเทอมนี้'} →</button></div>`}</article>`;
     };
+    const yearNumbers=[...new Set(a.blocks.map(b=>b.year))];
+    const yearSections=yearNumbers.map(y=>{
+      const yBlocks=a.blocks.filter(b=>b.year===y);
+      const shared=a.sharedYear===y ? a.sharedCredits : 0;
+      const yLow=yBlocks.reduce((s,b)=>s+b.items.reduce((x,r)=>x+r[2],0),shared);
+      const yHigh=yBlocks.reduce((s,b)=>s+b.items.reduce((x,r)=>x+(r[4]??r[2]),0),shared);
+      return `<section class="path-year-section" data-path-year="${y}">
+        <div class="path-year-head"><div class="path-year-title"><span class="path-year-badge">ปี ${y}</span><h3>ชั้นปีที่ ${y}</h3></div><span class="path-year-meta">${yBlocks.length} ภาคการศึกษา · ${yLow}${yLow===yHigh?'':'–'+yHigh} หน่วยกิต</span></div>
+        <div class="path-year-grid">${yBlocks.map(card).join('')}</div>
+        ${shared ? '<p class="helper">รวมในยอดชั้นปีครั้งเดียว · '+escape(a.unplaced[0][1])+'</p>' : ''}
+      </section>`;
+    }).join('');
     return `<section class="card stack path"><header><h2>แผนตลอดหลักสูตร · ${a.revision}</h2><strong>${escape(a.track)}</strong></header>
       ${planSummary(a)}
       <div class="actions"><button class="text-button" type="button" data-act="settings">เปลี่ยนหลักสูตร / แผนย่อย</button><button type="button" class="text-button" data-act="path-term" data-value="${state.term}">ไปแผนส่วนตัว · ${termLabel(state.term)}</button></div>
       ${!paths.canSeed(a,state.year) ? '<p class="path-alert">แสดงเพื่ออ้างอิง ยังไม่เติมวิชาให้แผนส่วนตัว</p>' : ''}
-      <p class="helper">ผังอ้างอิงจากเอกสาร แยกจากแผนส่วนตัวด้านล่าง ช่องวิชาเลือกยังไม่รวมในเกรดและหน่วยกิตที่ผ่าน</p>
-      ${a.blocks.length?`<div class="path-nav" aria-label="ไปยังชั้นปี">${[...new Set(a.blocks.map(b=>b.year))].map(y=>`<button type="button" data-act="path-year" data-value="${y}" class="text-button">ปี ${y}</button>`).join('')}</div><div class="path-grid">${a.blocks.map(card).join('')}</div>`:''}
-      ${a.unplaced?.length?`<details open><summary>ยังไม่กำหนดภาคเดียว</summary>${list(a.unplaced)}</details>`:''}
+      <p class="helper">ผังอ้างอิงจากเอกสาร แยกตามชั้นปีชัดเจน ช่องวิชาเลือกยังไม่รวมในเกรดและหน่วยกิตที่ผ่าน</p>
+      ${yearNumbers.length?`<div class="path-nav" aria-label="ไปยังชั้นปี">${yearNumbers.map(y=>`<button type="button" data-act="path-year" data-value="${y}" class="text-button">ปี ${y}</button>`).join('')}</div><div class="path-years">${yearSections}</div>`:''}
+      ${a.unplaced?.length && !a.sharedYear?`<details open><summary>ยังไม่กำหนดภาคเดียว</summary>${list(a.unplaced)}</details>`:''}
       ${a.electives?.length?`<details><summary>ตัวเลือกตามเอกสาร · ไม่นับซ้ำในยอด</summary>${list(a.electives)}</details>`:''}</section>`;
   }
 
@@ -1072,7 +1156,7 @@
     const plan = { ...base, year, term, ...(profile ? { profile } : {}) };
     if (!existing && profile) seedCurriculum(plan, studyPlan);
     if (usePlan(plan)) {
-      location.hash = 'plan';
+      location.hash = studyPlan ? 'roadmap' : 'plan';
       window.scrollTo(0,0);
     }
   }
@@ -1402,22 +1486,46 @@
     profileMenu.open = false;
     const { name, email, studyYear, photo } = accountState.student;
     const { faculty, program, years } = activeAcademicProfile();
-    const unit = faculties[faculty] || otherUnits[faculty] || 'ยังไม่ได้เลือก';
+    const unitName = faculties[faculty] || otherUnits[faculty] || 'ยังไม่ได้เลือก';
     const automaticYear = Math.max(1, defaultPlan('personal').year - state.year + 1);
+    const displayYear = studyYear || (faculty ? automaticYear : 0);
     const automaticLabel = faculty ? 'ชั้นปีอัตโนมัติ · ปี '+automaticYear : 'คำนวณจากปีเข้าโดยอัตโนมัติ';
-    openDialog('ปรับแต่งโปรไฟล์', `<form class="stack" data-form="profile">
-      <div class="profile-photo-edit">
-        <span class="profile-avatar large" aria-hidden="true">${photo ? `<img src="${escape(photo)}" alt="">` : 'TN'}</span>
-        <div><label>รูปโปรไฟล์<input type="file" name="photo" accept="image/jpeg,image/png,image/webp,image/gif"></label>
-        ${photo ? '<label class="remove-photo"><input type="checkbox" name="removePhoto">ลบรูปปัจจุบัน</label>' : ''}</div>
+    const all = getCourses();
+    const actual = math.gradeTotals(all.filter(recorded));
+    const progress = creditProgress(all.filter(recorded));
+    const goal = creditGoal();
+    const initials = (name || '').trim().split(/\s+/).slice(0, 2).map(part => part[0]).join('').toUpperCase() || 'TN';
+    openDialog('ปรับแต่งโปรไฟล์', `<form class="stack profile-form" data-form="profile">
+      <div class="profile-hero">
+        <div class="profile-avatar-wrap">
+          <span class="profile-avatar large" data-profile-preview data-initials="${escape(initials)}" aria-hidden="true">${photo ? `<img src="${escape(photo)}" alt="">` : escape(initials)}</span>
+        </div>
+        <div class="profile-photo-controls">
+          <strong class="profile-photo-title">รูปโปรไฟล์</strong>
+          <p class="helper">รองรับ JPG, PNG, WebP หรือ GIF (ไม่เกิน 6 MB)</p>
+          <div class="profile-photo-actions">
+            <label class="button secondary small upload-btn">
+              <svg class="btn-icon" viewBox="0 0 20 20" aria-hidden="true"><path d="M6.5 6.5 7.6 4.8a1 1 0 0 1 .84-.46h3.12a1 1 0 0 1 .84.46l1.1 1.7H15.5A1.5 1.5 0 0 1 17 8v6.5a1.5 1.5 0 0 1-1.5 1.5h-11A1.5 1.5 0 0 1 3 14.5V8a1.5 1.5 0 0 1 1.5-1.5zm3.5 7a2.5 2.5 0 1 0 0-5 2.5 2.5 0 0 0 0 5z" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/></svg>
+              <span>${photo ? 'เปลี่ยนรูปโปรไฟล์' : 'อัปโหลดรูปโปรไฟล์'}</span>
+              <input class="visually-hidden" type="file" name="photo" accept="image/jpeg,image/png,image/webp,image/gif">
+            </label>
+            ${photo ? '<label class="remove-photo-chip"><input type="checkbox" name="removePhoto"><span>ลบรูป</span></label>' : ''}
+          </div>
+          <p class="helper photo-file-name" data-photo-name></p>
+        </div>
       </div>
-      <div class="fields"><label>ชื่อที่แสดง<input name="name" maxlength="80" value="${escape(name)}" autocomplete="name"></label>
-      <label>อีเมลติดต่อ<input name="email" type="email" maxlength="254" value="${escape(email)}" autocomplete="email"></label></div>
+      <div class="profile-stats" aria-label="สรุปข้อมูลการเรียน">
+        <div><span>GPAX ปัจจุบัน</span><strong>${decimal(actual.average)}</strong></div>
+        <div><span>หน่วยกิตที่ผ่าน</span><strong>${unit(progress.accepted)}${goal ? ` / ${unit(goal)}` : ''}</strong></div>
+        <div><span>ชั้นปี</span><strong>${displayYear ? `ปี ${displayYear}` : '—'}</strong></div>
+      </div>
+      <div class="fields"><label>ชื่อที่แสดง<input name="name" maxlength="80" value="${escape(name)}" placeholder="เช่น เอก ปิยังกูร" autocomplete="name"></label>
+      <label>อีเมลติดต่อ<input name="email" type="email" maxlength="254" value="${escape(email)}" placeholder="เช่น student@chula.ac.th" autocomplete="email"></label></div>
       <label>ชั้นปี<select name="studyYear">${option(0, automaticLabel, studyYear)}${Array.from({ length: Math.max(years, studyYear) }, (_, index) => option(index + 1, `ปี ${index + 1}`, studyYear)).join('')}</select></label>
-      <div class="academic-summary"><dl class="profile-facts"><div><dt>คณะ</dt><dd>${escape(unit)}</dd></div><div><dt>หลักสูตร</dt><dd>${escape(program || 'ยังไม่ได้เลือก')}</dd></div><div><dt>ปีเข้า</dt><dd>${faculty ? state.year : 'ยังไม่ได้เลือก'}</dd></div></dl><button class="text-button" data-act="settings" type="button">แก้ไขคณะและหลักสูตร</button></div>
+      <div class="academic-summary"><dl class="profile-facts"><div><dt>คณะ</dt><dd>${escape(unitName)}</dd></div><div><dt>หลักสูตร</dt><dd>${escape(program || 'ยังไม่ได้เลือก')}</dd></div><div><dt>ปีเข้า</dt><dd>${faculty ? state.year : 'ยังไม่ได้เลือก'}</dd></div></dl><button class="text-button" data-act="settings" type="button">แก้ไขคณะและหลักสูตร →</button></div>
       <p class="helper">อีเมลติดต่อแก้ไขได้ การเข้าสู่ระบบใช้บัญชี Google ที่เลือกไว้</p>
       <p class="helper" data-profile-status aria-live="polite"></p>
-      <div class="actions"><button class="button" type="submit">บันทึกโปรไฟล์</button></div>
+      <div class="actions profile-footer"><button class="button" type="submit">บันทึกโปรไฟล์</button><button class="button secondary" data-act="close" type="button">ยกเลิก</button></div>
     </form>`);
   }
 
@@ -1462,18 +1570,7 @@
   function dataDialog() {
     if (!state) return;
     profileMenu.open = false;
-    importedState = null;
-    openDialog('นำเข้าข้อมูล', `<div class="stack">
-      ${needsAcademicSetup() ? '<div class="academic-summary"><p class="helper">เลือกหลักสูตรและเทอมก่อนนำเข้ารหัสวิชา</p><button type="button" class="text-button" data-act="settings">เลือกคณะและหลักสูตร</button></div>' : `<form class="stack import-section" data-form="import-codes">
-        <h3>นำเข้ารหัสวิชา</h3><p class="helper">${termLabel(state.term, true)} · วางรหัสจากผังหลักสูตรเพื่อค้นวิชาและเวลาใน CU Get Reg</p>
-        <label>รหัสวิชา<textarea name="codes" required maxlength="3000" placeholder="ตัวอย่าง 2301107, 5500111"></textarea></label>
-        <label>หมวดวิชา<select name="group">${Object.entries(groups).map(([key, group]) => option(key, group.name, 'required')).join('')}</select></label>
-        <div><button type="submit" class="button">ค้นหาและเพิ่มวิชา</button></div><p class="helper" data-codes-status aria-live="polite"></p>
-      </form>`}
-      <div class="stack import-section"><h3>นำเข้าไฟล์สำรอง Term Nee</h3>
-        <label>เลือกไฟล์ JSON<input id="import-file" type="file" accept="application/json,.json"></label><div id="import-preview" class="stack" aria-live="polite"></div>
-        ${browserBackup() ? '<button data-act="import-browser" type="button" class="button secondary">นำเข้าแผนเดิมจากเบราว์เซอร์นี้</button>' : ''}
-      </div>
+    openDialog('สำรองข้อมูล', `<div class="stack">
       <div class="actions">
         <button data-act="export" type="button" class="button secondary">ดาวน์โหลดไฟล์สำรอง</button>
         ${dirty && !writeBlocked ? '<button data-act="retry-sync" type="button" class="button secondary">ลองบันทึกอีกครั้ง</button>' : ''}
@@ -1482,56 +1579,6 @@
     </div>`);
   }
 
-  async function importCodes(form) {
-    const button = form.querySelector('[type="submit"]');
-    if (button.disabled) return;
-    const status = form.querySelector('[data-codes-status]');
-    const plan = state;
-    const term = plan.term;
-    const data = new FormData(form);
-    const codes = [...new Set(data.get('codes').match(/(?<!\d)\d{7}(?!\d)/g) || [])];
-    if (!codes.length || codes.length > 14) {
-      status.textContent = 'วางรหัสวิชา 7 หลัก ครั้งละ 1–14 รหัส';
-      return;
-    }
-    const existing = getCourses().filter(course => course.term === term && course.code);
-    const busy = existing.flatMap(course => withDefaultSchedule(course).sessions || []);
-    const selectedCodes = new Set(existing.map(course => course.code));
-    let added = 0;
-    let skipped = 0;
-    const missing = [];
-    const failed = [];
-    const applicable = () => state === plan && form.isConnected && dialog.open;
-    const pending = codes.filter(code => !selectedCodes.has(code));
-    skipped = codes.length - pending.length;
-    button.disabled = true;
-    status.textContent = 'กำลังค้นรายวิชา…';
-    try {
-      for (let index = 0; index < pending.length && applicable(); index += 3) {
-        const batch = pending.slice(index, index + 3);
-        const results = await Promise.allSettled(batch.map(async code => (await fetchCatalog(catalogParams(code, term))).find(entry => entry.code === code)));
-        if (!applicable()) return;
-        let changed = false;
-        results.forEach((result, offset) => {
-          if (result.status === 'rejected') { failed.push(batch[offset]); return; }
-          if (!result.value) { missing.push(batch[offset]); return; }
-          if (plan.additions.length >= 1200 || Object.keys(plan.records).length >= 1200) { failed.push(batch[offset]); return; }
-          const course = result.value;
-          const section = planningSection(course, busy);
-          addPlanCourse(plan, { code: course.code, name: course.name, credits: course.credits, term,
-            group: data.get('group'), section: section?.number || '', sessions: section?.sessions || [], exams: course.exams });
-          busy.push(...(section?.sessions || []));
-          added++;
-          changed = true;
-        });
-        if (changed) { save(); render(); }
-      }
-      status.textContent = [`เพิ่ม ${added} วิชา`, skipped ? `อยู่ในเทอมนี้แล้ว ${skipped} วิชา` : '', missing.length ? `ไม่พบ ${missing.join(', ')}` : '', failed.length ? `เพิ่มไม่สำเร็จ ${failed.join(', ')}` : ''].filter(Boolean).join(' · ');
-      form.elements.codes.value = [...missing, ...failed].join(', ');
-    } finally {
-      button.disabled = false;
-    }
-  }
 
   function installDialog() {
     openDialog('ติดตั้ง Term Nee', `<div class="stack">
@@ -1582,32 +1629,6 @@
     link.download = `term-nee-${activePlan}-backup.json`;
     link.click();
     setTimeout(() => URL.revokeObjectURL(url), 1000);
-  }
-
-  let importedState;
-
-  function showImport(plan, preview = dialog.querySelector('#import-preview')) {
-    importedState = plan;
-    if (!plan) {
-      preview.innerHTML = '<p class="callout bad">อ่านไฟล์สำรองนี้ไม่ได้</p>';
-      return;
-    }
-    const name = plan.planMode === 'comsci' ? 'ComSci CU' : escape([plan.profile.program,paths.forPlan(plan)?.track].filter(Boolean).join(' · ') || 'แผนของฉัน');
-    const count = Object.keys(plan.records).length;
-    preview.innerHTML = `<p class="callout warn"><span lang="en">${name}</span> · ปีเข้า ${plan.year} · ${count} วิชา การนำเข้าจะแทนแผนประเภทเดียวกันในบัญชีนี้</p><div><button data-act="import" type="button" class="button">นำเข้าแผนนี้</button></div>`;
-  }
-
-  async function previewImport(input) {
-    const file = input.files[0];
-    if (!file) return;
-    const preview = dialog.querySelector('#import-preview');
-    showImport(null, preview);
-    preview.textContent = 'กำลังอ่านไฟล์สำรอง…';
-    let plan;
-    try {
-      if (file.size <= planData.maxBytes) plan = planData.validate(JSON.parse(await file.text()), undefined, lookup);
-    } catch {}
-    if (dialog.open && input.isConnected && input.files[0] === file) showImport(plan, preview);
   }
 
   function scoreEntry() {
@@ -1675,10 +1696,14 @@
         break;
       }
       case 'path-year':
-        main.querySelector(`[data-path-year="${Number(value)}"]`)?.scrollIntoView({block:'start'});
+        main.querySelector(`[data-path-year="${Number(value)}"]`)?.scrollIntoView({ behavior: 'smooth', block: 'start' });
         break;
       case 'path-term':
         selectTerm(Number(value));
+        if (selectedPage !== 'plan') {
+          location.hash = '#plan';
+          render(true);
+        }
         document.querySelector('.planner-sheet')?.scrollIntoView({block:'start'});
         break;
       case 'settings': settingsDialog(); break;
@@ -1746,10 +1771,6 @@
         if (confirm('ออกจากระบบและละทิ้งการแก้ไขที่ยังไม่บันทึกในแท็บนี้ใช่ไหม?')) signOut(true);
         break;
       case 'retry-sync': flushAccount(); break;
-      case 'import-browser': showImport(browserBackup()); break;
-      case 'import':
-        if (importedState && usePlan(importedState)) importedState = null;
-        break;
     }
   });
 
@@ -1764,7 +1785,6 @@
       case 'settings': applySettings(form); break;
       case 'profile': storeProfile(form); break;
       case 'restore-course': restoreCourse(form); break;
-      case 'import-codes': importCodes(form); break;
     }
   });
 
@@ -1776,7 +1796,6 @@
     }
     if (input.id === 'score-course') { selectedScore = input.value; render(); focusField(document.getElementById(input.id)); }
     if (input.id === 'finish-time') { state.finishTime = input.value; save(); render(); focusField(document.getElementById(input.id)); }
-    if (input.id === 'import-file') previewImport(input);
     if (input.form?.dataset.form === 'settings' && input.name === 'years' && input.validity.valid) {
       const select = input.form.elements.yearOfStudy;
       const selected = Math.min(Number(select.value), Number(input.value));
@@ -1794,6 +1813,24 @@
     if (input.form?.dataset.form === 'course' && /^(session-|exam-|section$)/.test(input.name)) input.form.dataset.calendarEdited = 'yes';
   });
 
+  // The backdrop and the dialog's own padding both target the dialog.
+  function onDialogBackdrop(event) {
+    if (event.target !== dialog || !dialog.open) return false;
+    const {left, right, top, bottom} = dialog.getBoundingClientRect();
+    return event.clientX < left || event.clientX >= right ||
+      event.clientY < top || event.clientY >= bottom;
+  }
+
+  let pressedOutside = false;
+  dialog.addEventListener('pointerdown', event => {
+    pressedOutside = event.isPrimary && event.button === 0 && onDialogBackdrop(event);
+  });
+  dialog.addEventListener('pointercancel', () => { pressedOutside = false; });
+  dialog.addEventListener('click', event => {
+    const dismiss = pressedOutside && onDialogBackdrop(event);
+    pressedOutside = false;
+    if (dismiss) closeDialog();
+  });
   dialog.addEventListener('cancel', () => { sectionDraft = null; closeGradePanel(); });
   document.addEventListener('focusin', event => {
     if (gradeAnchor && !gradePanel.contains(event.target) && event.target !== gradeAnchor) closeGradePanel();
@@ -1810,8 +1847,44 @@
   });
   gradePanel.addEventListener('toggle', positionGradePanel, true);
   window.addEventListener('resize', positionGradePanel);
-  window.addEventListener('resize', placeNavIndicator);
+  // Font loading and zoom can change individual tab widths after window.resize.
+  if ('ResizeObserver' in window) {
+    const navSizes = new ResizeObserver(placeNavIndicator);
+    navSizes.observe(nav);
+    nav.querySelectorAll('a').forEach(link => navSizes.observe(link));
+  } else {
+    window.addEventListener('resize', placeNavIndicator);
+  }
   window.addEventListener('scroll', positionGradePanel, { passive: true });
+  dialog.addEventListener('change', async event => {
+    const input = event.target;
+    if (input.form?.dataset.form !== 'profile') return;
+    const preview = input.form.querySelector('[data-profile-preview]');
+    const nameEl = input.form.querySelector('[data-photo-name]');
+    const statusEl = input.form.querySelector('[data-profile-status]');
+    if (input.name === 'photo') {
+      const file = input.files?.[0];
+      if (!file) return;
+      if (statusEl) statusEl.textContent = '';
+      if (nameEl) nameEl.textContent = `เลือกไฟล์แล้ว: ${file.name}`;
+      const removeBox = input.form.elements.removePhoto;
+      if (removeBox) removeBox.checked = false;
+      try {
+        const dataUrl = await profilePhoto(file);
+        if (preview) preview.innerHTML = `<img src="${dataUrl}" alt="">`;
+      } catch {
+        if (statusEl) statusEl.textContent = 'ใช้รูป JPG, PNG, WebP หรือ GIF ขนาดไม่เกิน 6 MB';
+      }
+    } else if (input.name === 'removePhoto' && preview) {
+      if (input.checked) {
+        preview.textContent = preview.dataset.initials || 'TN';
+        if (nameEl) nameEl.textContent = 'จะลบรูปเมื่อกดบันทึก';
+      } else if (accountState.student.photo) {
+        preview.innerHTML = `<img src="${escape(accountState.student.photo)}" alt="">`;
+        if (nameEl) nameEl.textContent = '';
+      }
+    }
+  });
   dialog.addEventListener('invalid', event => {
     const details = event.target.closest('details');
     if (details) details.open = true;
@@ -1831,7 +1904,6 @@
     if (input.dataset.scoreRow !== undefined) { scoreEntry().rows[Number(input.dataset.scoreRow)][input.name] = input.value; save(); updateScoreResult(); }
   });
 
-  document.querySelector('#data-button').addEventListener('click', dataDialog);
   const signOutButton = document.querySelector('#sign-out');
   async function signOut(discard = false) {
     const button = signOutButton;

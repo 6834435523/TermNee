@@ -38,7 +38,13 @@ test('document rows, elective slots, year blocks, credits and references',()=>{
         assert.ok(year.some(b=>b.period==='annual') || [0,1].every(i=>year.some(b=>b.period===i)));
       }
       const all=a.blocks.flatMap(b=>b.items);
-      assert.ok(sum(all)<=a.goal && all.reduce((v,r)=>v+(r[4]??r[2]),0)>=a.goal, a.track);
+      if(a.sharedYear){
+        assert.equal(sum(a.unplaced),a.sharedCredits);
+        assert.ok(a.blocks.some(b=>b.year===a.sharedYear));
+        all.push(...a.unplaced);
+      }
+      const planned=a.planCredits??a.goal;
+      assert.ok(sum(all)<=planned && all.reduce((v,r)=>v+(r[4]??r[2]),0)>=planned, a.track);
     }
   }
 });
@@ -90,4 +96,108 @@ test('semesters, summer and annual placements match faculty tables',()=>{
   assert.deepEqual(find('วิศวกรรมเคมี',2565)[0].terms.map(sum),[17,19,19,18,17,16,18,16]);
   assert.equal(find('วิทยาศาสตร์การกีฬาและการออกกำลังกาย',2565)[0].blocks.length,0);
   assert.equal(find('คณิตศาสตร์',2566).length,5);
+});
+
+function matching(key, year) {
+  const p=programs.find(p=>p.key===key);
+  return p.revisions.flatMap(r=>choice(p,r,year).options);
+}
+const codes = term => term.map(r=>r[0]).filter(Boolean);
+test('Marine Science separates both cohorts, three tracks and co-op options',()=>{
+  const old=matching('3634',2565), current=matching('3634',2566);
+  assert.equal(matching('3634',2560).length,0);
+  assert.equal(old.length,3);
+  assert.equal(current.length,6);
+  assert.equal(matching('3634',2569).length,6);
+  for(const a of [...old,...current]) {
+    const recent=a.revision===2566, coop=a.track.includes('สหกิจ');
+    assert.equal(a.terms.length,8);
+    assert.equal(sum(a.terms.flat()),142);
+    assert.equal(sum(a.terms.flat().filter(r=>['gened','special','language'].includes(r[3]))),30);
+    assert.ok(codes(a.terms[2]).includes(recent?'2302270':'2302271'));
+    assert.ok(codes(a.terms[3]).includes('2302272')===!recent);
+    assert.ok(codes(a.terms[6]).includes(coop?'2300398':'2309408'));
+    assert.ok(codes(a.terms[7]).includes(coop?'2309498':'2309499'));
+    assert.equal(a.rows.some(r=>['2309222','2309231','2305312','2303435','2303436'].includes(r.code)),false);
+    assert.equal(canSeed(a,recent?2568:2565),a.id!=='t3634256101');
+    if(a.track.includes('สมุทรศาสตร์เคมี'))assert.ok(codes(a.terms[2]).includes('2303222'));
+    assert.ok(!a.electives.some(r=>codes(a.terms.flat()).includes(r[0])));
+  }
+});
+test('Geology has a distinct third-year summer field course',()=>{
+  const old=matching('3488',2565)[0];
+  assert.equal(old.revision,2561);
+  assert.deepEqual(old.terms.map(sum),[18,21,18,20,19,17,12,10]);
+  assert.equal(sum(old.terms.flat())+sum(old.summers[3]),139);
+  assert.ok(codes(old.terms[1]).includes('2307101'));
+  const a=matching('3488',2566)[0];
+  assert.ok(codes(a.terms[0]).includes('2307101'));
+  assert.equal(a.blocks.length,9);
+  assert.deepEqual(a.terms.map(sum),[20,17,18,20,19,17,12,10]);
+  assert.deepEqual(codes(a.summers[3]),['2307306']);
+  assert.equal(a.rows.find(r=>r.code==='2307306').term,8);
+  assert.equal(sum(a.summers[3]),4);
+  assert.equal(sum(a.terms.flat().filter(r=>['gened','special','language'].includes(r[3]))),31);
+});
+test('CS uses the January 2026 charts for 66x, keeps 61x and registers year projects once',()=>{
+  const old=matching('3377',2565), now=matching('3377',2566);
+  assert.deepEqual(old.map(a=>sum(a.terms.flat())),[137,140,138]);
+  assert.equal(now.length,5);
+  for(const a of now){
+    assert.equal(canSeed(a,2565),false);
+    assert.ok(canSeed(a,2569));
+    assert.equal(a.blocks.find(b=>b.term===8).items.length,0);
+    assert.equal(sum(a.terms.flat()),a.goal);
+    const coop=a.track.includes('สหกิจ');
+    assert.ok(codes(a.terms[5]).includes(coop?'2300398':'2301397'));
+    if(!coop){
+      assert.deepEqual(a.terms.slice(-2).map(sum),[13.5,14.5]);
+      assert.deepEqual(a.rows.filter(r=>r.code==='2301487').map(r=>[r.term,r.credits]),[[9,3]]);
+    }
+  }
+  assert.equal(forPlan({planMode:'comsci'}).id,'coop');
+});
+test('Political Science adds the rows without changing the degree requirement',()=>{
+  for(const a of matching('4049',2565)){
+    assert.equal(sum(a.terms[7]),18);
+    assert.equal(a.planCredits,138);
+    assert.equal(a.goal,135);
+    assert.ok(canSeed(a,2565));
+  }
+  assert.ok(matching('4049',2565).length>=2);
+});
+test('Materials uses the faculty web tables and separates Gen Ed targets from planned credits',()=>{
+  const options=matching('4765',2568);
+  assert.equal(options.length,6);
+  for(const a of options){
+    assert.equal(sum(a.terms.flat()),a.goal);
+    const poly=a.track.includes('พอลิเมอร์'), coop=a.track.includes('สหกิจ');
+    if(poly){
+      assert.deepEqual(a.rows.filter(r=>r.code==='2311333').map(r=>r.term),[6]);
+      assert.equal(sum(a.terms[4]),22);
+    }
+    assert.equal(codes(a.terms[6]).includes('2311498'),coop);
+    assert.ok(canSeed(a,2568));
+    assert.ok(codes(a.terms[poly?3:2]).includes(poly?'5500204':'5500240'));
+    if(coop)assert.ok(codes(a.terms[5]).includes('2300398'));
+    const genEd=sum(a.terms.flat().filter(r=>['gened','special','language'].includes(r[3])));
+    assert.equal(genEd,poly&&!a.track.includes('เอก-โท')?33:30);
+    assert.equal(a.genEdRequirement,30);
+    assert.equal(a.genEdPlanned,genEd);
+  }
+});
+test('Food Technology applies the shared elective minimum only once',()=>{
+  assert.equal(matching('3411',2565).length,2);
+  assert.equal(matching('3411',2571).length,0);
+  const options=matching('3411',2570);
+  assert.deepEqual(options.map(a=>a.goal),[130,135,131,136]);
+  for(const a of options){
+    const coop=a.track.includes('สหกิจ');
+    assert.equal(sum(a.terms.flat())+(a.sharedCredits||0),a.goal);
+    assert.equal(sum(a.terms[6].filter(r=>r[3]==='major')),coop?5:0);
+    assert.equal(sum(a.unplaced),coop?0:5);
+    assert.deepEqual(codes(a.terms[7]),['2314490',coop?'2314498':'2314499']);
+    assert.equal(codes(a.terms[6]).includes('2300398'),coop);
+    assert.equal(sum(a.terms.flat().filter(r=>['gened','special','language'].includes(r[3]))),30);
+  }
 });

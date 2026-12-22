@@ -2,14 +2,13 @@
 <html lang="th">
 <head>
   <meta charset="utf-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
   <meta name="description" content="Plan your courses, track credits and grades, and build your timetable at Chulalongkorn University.">
   <meta name="theme-color" content="#f6f8fb">
   <meta name="apple-mobile-web-app-title" content="Term Nee">
   <title>Term Nee | วางแผนการเรียน</title>
   <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='8' fill='%23232329'/%3E%3Cpath d='M4 10h12m-6-5v14a5 5 0 0 0 5 5h3V12m0 6a5 5 0 0 1 10 0v6' transform='translate(3 4) scale(.82)' fill='none' stroke='%23fff' stroke-width='2.8' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E">
   <link rel="stylesheet" href="anuphan.css">
-  <link rel="stylesheet" href="prompt.css">
   <link rel="stylesheet" href="newsreader.css">
   <link rel="stylesheet" href="style.css">
   <link rel="manifest" href="/term-nee.webmanifest">
@@ -30,27 +29,47 @@
   <header class="topbar">
     <div class="topbar-inner">
       <a href="#plan" class="brand" aria-label="Term Nee หน้าแผนการเรียน">
-        <svg class="brand-mark" viewBox="0 0 32 32" aria-hidden="true" focusable="false">
-          <path d="M4 10h12m-6-5v14a5 5 0 0 0 5 5h3V12m0 6a5 5 0 0 1 10 0v6" fill="none" stroke="currentColor" stroke-width="2.8" stroke-linecap="round" stroke-linejoin="round"/>
-        </svg>
+        <span class="brand-badge" aria-hidden="true">
+          <svg class="brand-mark" viewBox="0 0 32 32" aria-hidden="true" focusable="false">
+            <path d="M4 10h12m-6-5v14a5 5 0 0 0 5 5h3V12m0 6a5 5 0 0 1 10 0v6" fill="none" stroke="currentColor" stroke-width="2.8" stroke-linecap="round" stroke-linejoin="round"/>
+          </svg>
+        </span>
         <strong>Term Nee</strong>
       </a>
       <nav class="nav" aria-label="เมนูหลัก">
-        <a href="#plan">แผนการเรียน</a>
-        <a href="#schedule">ตารางเรียน</a>
-        <a href="#grades">เกรดจริง</a>
-        <a href="#gpa">ลองเกรด</a>
-        <a href="#scores">คิดคะแนน</a>
+        <a href="#plan">
+          <svg class="nav-icon" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M4 6.5A2.5 2.5 0 0 1 6.5 4h11A2.5 2.5 0 0 1 20 6.5v11a2.5 2.5 0 0 1-2.5 2.5h-11A2.5 2.5 0 0 1 4 17.5zm4.5 2.5h7m-7 4h7m-7 4h4.5" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"/></svg>
+          <span>แผนการเรียน</span>
+        </a>
+        <a href="#roadmap">
+          <svg class="nav-icon" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M9 4.5 4 6.8v12.7l5-2.3m0-12.7 6 2.8m-6-2.8v12.7m6-9.9 5-2.3v12.7l-5 2.3m0-12.7v12.7m0 0-6-2.8" fill="none" stroke="currentColor" stroke-width="1.85" stroke-linecap="round" stroke-linejoin="round"/></svg>
+          <span>ผังหลักสูตร</span>
+        </a>
+        <a href="#schedule">
+          <svg class="nav-icon" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M7 3v3m10-3v3M4.5 9.5h15M6.5 5h11A2.5 2.5 0 0 1 20 7.5v10a2.5 2.5 0 0 1-2.5 2.5h-11A2.5 2.5 0 0 1 4 17.5v-10A2.5 2.5 0 0 1 6.5 5z" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"/></svg>
+          <span>ตารางเรียน</span>
+        </a>
+        <a href="#grades">
+          <svg class="nav-icon" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M12 3.8l2.5 5.1 5.6.8-4.1 4 1 5.6-5-2.6-5 2.6 1-5.6-4.1-4 5.6-.8z" fill="none" stroke="currentColor" stroke-width="1.85" stroke-linecap="round" stroke-linejoin="round"/></svg>
+          <span>เกรดจริง</span>
+        </a>
+        <a href="#gpa">
+          <svg class="nav-icon" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M4 18h16M6.5 14.5l4-4 3.2 2.8 4.8-5.8M15 7.5h3.5V11" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"/></svg>
+          <span>ลองเกรด</span>
+        </a>
+        <a href="#scores">
+          <svg class="nav-icon" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M6.5 4h11A2.5 2.5 0 0 1 20 6.5v11a2.5 2.5 0 0 1-2.5 2.5h-11A2.5 2.5 0 0 1 4 17.5v-11A2.5 2.5 0 0 1 6.5 4zm2 4.5h7m-7 4h2m3 0h2m-7 3.5h2m3 0h2" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"/></svg>
+          <span>คิดคะแนน</span>
+        </a>
       </nav>
       <div class="header-actions">
-        <button id="data-button" class="button small secondary" type="button" aria-label="Import นำเข้าข้อมูล">Import</button>
         <details class="profile-menu" id="profile-menu">
           <summary aria-label="เมนูโปรไฟล์"><span id="profile-avatar" class="profile-avatar" aria-hidden="true">TN</span></summary>
           <div class="profile-dropdown">
             <div class="profile-heading"><strong id="profile-name">โปรไฟล์ของฉัน</strong><p id="profile-contact"></p></div>
             <button data-act="profile-edit" type="button">ปรับแต่งโปรไฟล์</button>
             <button data-act="settings" type="button">คณะและหลักสูตร</button>
-            <button data-act="data" type="button">นำเข้าและสำรองข้อมูล</button>
+            <button data-act="data" type="button">สำรองข้อมูล</button>
             <button id="install-button" type="button" hidden>ติดตั้งแอป</button>
             <button id="sign-out" type="button">ออกจากระบบ</button>
           </div>
