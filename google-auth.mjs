@@ -177,14 +177,8 @@ async function googleAuth(request, url, env) {
   }
   if (!['/auth/google', '/auth/google/callback'].includes(url.pathname)) return json({ error: 'not found' }, 404);
   if (request.method !== 'GET') return json({ error: 'method' }, 405, { allow: 'GET' });
-  const missing = [
-    !env.DB && 'DB',
-    !env.GOOGLE_CLIENT_ID && 'GOOGLE_CLIENT_ID',
-    !env.GOOGLE_CLIENT_SECRET && 'GOOGLE_CLIENT_SECRET',
-    url.origin !== new URL(redirectUriFor(env)).origin && `origin(${url.origin}!=${new URL(redirectUriFor(env)).origin})`,
-  ].filter(Boolean);
-  if (missing.length) {
-    return json({ error: 'sign-in unavailable', missing }, 503);
+  if (!env.DB || !env.GOOGLE_CLIENT_ID || !env.GOOGLE_CLIENT_SECRET || url.origin !== new URL(redirectUriFor(env)).origin) {
+    return json({ error: 'sign-in unavailable' }, 503);
   }
   if (url.pathname === '/auth/google') return startGoogle(request, env);
   try {
