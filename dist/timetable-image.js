@@ -1,15 +1,16 @@
 (() => {
   'use strict';
 
+  // Exact Term Nee web timetable tones from dist/style.css (.agenda-event, .tone-1..7)
   const PALETTE = [
-    { bg: '#eef3ff', border: '#c7d6fa', dot: '#3153c6', text: '#1d3272' },
-    { bg: '#e9f7f2', border: '#b8e5d6', dot: '#0e7a5d', text: '#0c4f3d' },
-    { bg: '#fdf0f5', border: '#f4c6d8', dot: '#b8326a', text: '#6e1d40' },
-    { bg: '#fff5e6', border: '#f5d8a8', dot: '#b26b00', text: '#693f00' },
-    { bg: '#f2efff', border: '#d5cafb', dot: '#6143c2', text: '#382278' },
-    { bg: '#eaf6fc', border: '#b8ddf0', dot: '#136d94', text: '#0c445d' },
-    { bg: '#f4f7ea', border: '#d4e2a8', dot: '#57731a', text: '#34450d' },
-    { bg: '#fcefeb', border: '#f1c9bc', dot: '#a8472a', text: '#662815' },
+    { bg: '#eff2fc', border: '#dbe2f5', dot: '#687fbd', text: '#31487d' },
+    { bg: '#e8f4f0', border: '#d2ece4', dot: '#5d9b8c', text: '#264c43' },
+    { bg: '#fcf1e4', border: '#f3e1cc', dot: '#c98a48', text: '#664927' },
+    { bg: '#f1eefa', border: '#e7def7', dot: '#9d80bf', text: '#584373' },
+    { bg: '#faedf1', border: '#f3dfe8', dot: '#c77897', text: '#754658' },
+    { bg: '#edf1e4', border: '#e1e7d3', dot: '#879f5a', text: '#46532f' },
+    { bg: '#e6f3f9', border: '#d4e9f1', dot: '#639bb2', text: '#2f5264' },
+    { bg: '#f1efee', border: '#e9e1dc', dot: '#9a8476', text: '#504741' },
   ];
 
   const DAYS_TH = ['จันทร์', 'อังคาร', 'พุธ', 'พฤหัสบดี', 'ศุกร์', 'เสาร์', 'อาทิตย์'];
@@ -33,6 +34,15 @@
     ctx.closePath();
   }
 
+  function truncate(ctx, text, maxWidth) {
+    let s = String(text || '').replace(/[\s·]+$/, '');
+    if (ctx.measureText(s).width <= maxWidth) return s;
+    while (s.length > 1 && ctx.measureText(s + '…').width > maxWidth) {
+      s = s.slice(0, -1);
+    }
+    return s.replace(/[\s·–,-]+$/, '') + '…';
+  }
+
   function wrapLines(ctx, text, maxWidth, maxLines = 2) {
     const words = String(text || '').split(/\s+/).filter(Boolean);
     const lines = [];
@@ -48,63 +58,22 @@
       }
     }
     if (current && lines.length < maxLines) lines.push(current);
-    if (lines.length === maxLines) {
-      let last = lines[maxLines - 1];
-      while (last.length > 1 && ctx.measureText(last).width > maxWidth) {
-        last = last.slice(0, -1);
-      }
-      if (last !== lines[maxLines - 1]) last = last.replace(/[\s·–,-]+$/, '') + '…';
-      lines[maxLines - 1] = last;
+    if (lines.length === maxLines && words.join(' ') !== lines.join(' ')) {
+      lines[maxLines - 1] = truncate(ctx, lines[maxLines - 1], maxWidth);
     }
     return lines.map(line => line.replace(/[\s·]+$/, ''));
-  }
-
-  function drawBackground(ctx, w, h) {
-    const grad = ctx.createLinearGradient(0, 0, w, h);
-    grad.addColorStop(0, '#f8fafd');
-    grad.addColorStop(0.55, '#ffffff');
-    grad.addColorStop(1, '#f0f5fc');
-    ctx.fillStyle = grad;
-    ctx.fillRect(0, 0, w, h);
-
-    // Subtle Term Nee grid
-    ctx.save();
-    ctx.strokeStyle = 'rgba(41, 75, 163, 0.045)';
-    ctx.lineWidth = 1;
-    const step = 48;
-    for (let x = step; x < w; x += step) {
-      ctx.beginPath(); ctx.moveTo(x, 0); ctx.lineTo(x, h); ctx.stroke();
-    }
-    for (let y = step; y < h; y += step) {
-      ctx.beginPath(); ctx.moveTo(0, y); ctx.lineTo(w, y); ctx.stroke();
-    }
-    ctx.restore();
-
-    // Soft pastel corner glows
-    const g1 = ctx.createRadialGradient(w * 0.1, h * 0.08, 0, w * 0.1, h * 0.08, w * 0.45);
-    g1.addColorStop(0, 'rgba(67, 108, 214, 0.10)');
-    g1.addColorStop(1, 'rgba(67, 108, 214, 0)');
-    ctx.fillStyle = g1;
-    ctx.fillRect(0, 0, w, h);
-
-    const g2 = ctx.createRadialGradient(w * 0.92, h * 0.92, 0, w * 0.92, h * 0.92, w * 0.4);
-    g2.addColorStop(0, 'rgba(14, 122, 93, 0.07)');
-    g2.addColorStop(1, 'rgba(14, 122, 93, 0)');
-    ctx.fillStyle = g2;
-    ctx.fillRect(0, 0, w, h);
   }
 
   function drawBrandMark(ctx, x, y, size) {
     ctx.save();
     ctx.translate(x, y);
-    const scale = size / 32;
-    ctx.scale(scale, scale);
-    ctx.strokeStyle = '#1d3272';
-    ctx.lineWidth = 2.9;
+    const s = size / 32;
+    ctx.scale(s, s);
+    ctx.strokeStyle = '#17223a';
+    ctx.lineWidth = 2.8;
     ctx.lineCap = 'round';
     ctx.lineJoin = 'round';
     ctx.beginPath();
-    // Simplified Term Nee "tn" path
     ctx.moveTo(4, 10);
     ctx.lineTo(16, 10);
     ctx.moveTo(10, 5);
@@ -119,9 +88,77 @@
     ctx.restore();
   }
 
+  function drawEventBlock(ctx, bx, by, bw, bh, e, opts, fontFamily, isPortrait) {
+    // Web style: rounded rect + 1px border + solid left accent border (var(--block-dot))
+    const r = isPortrait ? 9 : 7;
+    ctx.save();
+    roundRect(ctx, bx, by, bw, bh, r);
+    ctx.fillStyle = e.palette.bg;
+    ctx.fill();
+    ctx.clip();
+
+    // Exact 3px left accent strip matching CSS border-left
+    ctx.fillStyle = e.palette.dot;
+    ctx.fillRect(bx, by, isPortrait ? 4 : 3.5, bh);
+
+    // Subtle crisp border on top/right/bottom
+    ctx.strokeStyle = e.palette.border;
+    ctx.lineWidth = 1.25;
+    roundRect(ctx, bx + 0.5, by + 0.5, bw - 1, bh - 1, r);
+    ctx.stroke();
+
+    const padL = isPortrait ? 12 : 12;
+    const padR = isPortrait ? 8 : 10;
+    const innerW = Math.max(10, bw - padL - padR);
+    ctx.fillStyle = e.palette.text;
+    ctx.textAlign = 'left';
+
+    const titleSize = isPortrait ? (bw < 130 ? 15 : 17) : (bw < 120 ? 13 : 15);
+    const metaSize = isPortrait ? 13 : 13;
+    const lineH = titleSize + 4;
+    const metaH = metaSize + 4;
+
+    // Build exact lines matching web timetable: Title, Time, optional Sec/Location
+    ctx.font = `700 ${titleSize}px ${fontFamily}`;
+    const maxTitleLines = bh >= (isPortrait ? 82 : 76) && bw < (isPortrait ? 190 : 210) ? 2 : 1;
+    const titleLines = wrapLines(ctx, e.course.name, innerW, maxTitleLines);
+
+    const timeText = `${e.start}–${e.end}`;
+    const detailText = opts.showDetails
+      ? [e.course.section ? `Sec ${e.course.section}` : '', e.location || ''].filter(Boolean).join(' · ')
+      : '';
+
+    const showTime = bh >= (isPortrait ? 44 : 42);
+    const showDetail = !!detailText && bh >= (titleLines.length * lineH + metaH * 2 + 10);
+
+    const totalH = titleLines.length * lineH + (showTime ? metaH : 0) + (showDetail ? metaH : 0);
+    let ty = by + (bh - totalH) / 2 + titleSize;
+
+    ctx.font = `700 ${titleSize}px ${fontFamily}`;
+    for (const line of titleLines) {
+      ctx.fillText(line, bx + padL, ty);
+      ty += lineH;
+    }
+
+    if (showTime) {
+      ctx.font = `500 ${metaSize}px ${fontFamily}`;
+      ctx.globalAlpha = 0.88;
+      ctx.fillText(truncate(ctx, timeText, innerW), bx + padL, ty - 2);
+      ty += metaH;
+    }
+
+    if (showDetail) {
+      ctx.font = `500 ${metaSize - 1}px ${fontFamily}`;
+      ctx.globalAlpha = 0.78;
+      ctx.fillText(truncate(ctx, detailText, innerW), bx + padL, ty - 2);
+    }
+
+    ctx.restore();
+  }
+
   function renderScheduleCanvas(canvas, items, meta, opts) {
     const isPortrait = opts.format === 'portrait';
-    const scale = 2;
+    const scale = 2; // 2x Retina: 3200x1800 landscape / 2160x3840 portrait
     const w = isPortrait ? 1080 : 1600;
     const h = isPortrait ? 1920 : 900;
     canvas.width = w * scale;
@@ -130,28 +167,58 @@
     ctx.setTransform(scale, 0, 0, scale, 0, 0);
     ctx.imageSmoothingEnabled = true;
     ctx.imageSmoothingQuality = 'high';
+
     const en = document.documentElement.lang === 'en';
     const fontFamily = 'Anuphan, system-ui, -apple-system, sans-serif';
 
-    drawBackground(ctx, w, h);
+    // Exact app page background (#f6f8fb)
+    ctx.fillStyle = '#f6f8fb';
+    ctx.fillRect(0, 0, w, h);
 
-    const padX = isPortrait ? 64 : 64;
-    const topY = isPortrait ? 96 : 48;
+    const padX = isPortrait ? 52 : 56;
+    const topY = isPortrait ? 78 : 42;
 
-    // Header
-    drawBrandMark(ctx, padX, topY + 2, isPortrait ? 42 : 34);
+    // Outer white schedule-card matching Term Nee website
+    const outerX = padX;
+    const outerY = topY;
+    const outerW = w - padX * 2;
+    const outerH = h - topY - (isPortrait ? 72 : 42);
+
+    ctx.save();
+    ctx.shadowColor = 'rgba(23, 34, 58, 0.05)';
+    ctx.shadowBlur = 22;
+    ctx.shadowOffsetY = 6;
+    roundRect(ctx, outerX, outerY, outerW, outerH, 22);
+    ctx.fillStyle = '#ffffff';
+    ctx.fill();
+    ctx.restore();
+
+    roundRect(ctx, outerX, outerY, outerW, outerH, 22);
+    ctx.strokeStyle = '#dde4ef';
+    ctx.lineWidth = 1.5;
+    ctx.stroke();
+
+    // Card header (matches .schedule-card heading on web)
+    const innerPad = isPortrait ? 38 : 40;
+    const headerY = outerY + (isPortrait ? 44 : 30);
+
     ctx.fillStyle = '#17223a';
-    ctx.font = `700 ${isPortrait ? 32 : 26}px ${fontFamily}`;
-    ctx.fillText('Term Nee', padX + (isPortrait ? 56 : 46), topY + (isPortrait ? 34 : 28));
-
-    ctx.fillStyle = '#17223a';
-    ctx.font = `700 ${isPortrait ? 48 : 34}px ${fontFamily}`;
-    const titleY = isPortrait ? topY + 108 : topY + 76;
-    ctx.fillText(meta.title, padX, titleY);
+    ctx.font = `700 ${isPortrait ? 38 : 28}px ${fontFamily}`;
+    ctx.textAlign = 'left';
+    ctx.fillText(meta.title, outerX + innerPad, headerY + (isPortrait ? 30 : 22));
 
     ctx.fillStyle = '#52607a';
-    ctx.font = `500 ${isPortrait ? 24 : 18}px ${fontFamily}`;
-    ctx.fillText(meta.subtitle, padX, titleY + (isPortrait ? 38 : 28));
+    ctx.font = `500 ${isPortrait ? 22 : 16}px ${fontFamily}`;
+    ctx.fillText(meta.subtitle, outerX + innerPad, headerY + (isPortrait ? 64 : 46));
+
+    // Brand mark + "Term Nee" cleanly on top-right of card
+    const brandW = isPortrait ? 185 : 148;
+    const brandX = outerX + outerW - innerPad - brandW;
+    const brandY = headerY + (isPortrait ? 2 : 0);
+    drawBrandMark(ctx, brandX, brandY, isPortrait ? 34 : 28);
+    ctx.fillStyle = '#17223a';
+    ctx.font = `700 ${isPortrait ? 26 : 21}px ${fontFamily}`;
+    ctx.fillText('Term Nee', brandX + (isPortrait ? 44 : 36), brandY + (isPortrait ? 26 : 21));
 
     // Collect entries
     const entries = items.flatMap((course, idx) =>
@@ -165,230 +232,148 @@
     const endHour = Math.max(18, ...entries.map(e => Math.ceil(toMin(e.end) / 60)));
     const hours = Math.max(1, endHour - startHour);
 
-    // Card frame for timetable
-    const cardX = padX;
-    const cardY = isPortrait ? titleY + 78 : titleY + 52;
-    const cardW = w - padX * 2;
-    const footerH = isPortrait ? 76 : 44;
-    const cardH = h - cardY - footerH - (isPortrait ? 44 : 24);
+    // Exact .agenda-scroll container inside the white card
+    const gridCardX = outerX + innerPad;
+    const gridCardY = headerY + (isPortrait ? 92 : 68);
+    const gridCardW = outerW - innerPad * 2;
+    const footerH = isPortrait ? 58 : 40;
+    const gridCardH = outerY + outerH - gridCardY - footerH;
 
     ctx.save();
-    ctx.shadowColor = 'rgba(23, 34, 58, 0.06)';
-    ctx.shadowBlur = 24;
-    ctx.shadowOffsetY = 8;
-    roundRect(ctx, cardX, cardY, cardW, cardH, 24);
+    roundRect(ctx, gridCardX, gridCardY, gridCardW, gridCardH, 16);
     ctx.fillStyle = '#ffffff';
     ctx.fill();
-    ctx.restore();
-
-    roundRect(ctx, cardX, cardY, cardW, cardH, 24);
-    ctx.strokeStyle = '#dde4ef';
-    ctx.lineWidth = 2;
-    ctx.stroke();
+    ctx.clip();
 
     if (isPortrait) {
-      // Portrait 9:16: Days as columns, Hours as rows (classic phone wallpaper!)
-      const axisW = 86;
-      const headH = 62;
-      const gridX = cardX + axisW;
-      const gridY = cardY + headH;
-      const gridW = cardW - axisW - 18;
-      const gridH = cardH - headH - 20;
-      const colW = gridW / dayCount;
-      const rowH = gridH / hours;
+      // Portrait 9:16 wallpaper: Days as columns, Hours as rows — same exact #fbfafb & #efeced web palette
+      const axisW = 90;
+      const headH = 60;
+      const gx = gridCardX + axisW;
+      const gy = gridCardY + headH;
+      const gw = gridCardW - axisW;
+      const gh = gridCardH - headH;
+      const colW = gw / dayCount;
+      const rowH = gh / hours;
+
+      // Header bar & time axis background (#fbfafb)
+      ctx.fillStyle = '#fbfafb';
+      ctx.fillRect(gridCardX, gridCardY, gridCardW, headH);
+      ctx.fillRect(gridCardX, gy, axisW, gh);
 
       // Day headers
-      ctx.font = `700 22px ${fontFamily}`;
+      ctx.font = `650 22px ${fontFamily}`;
       ctx.textAlign = 'center';
-      ctx.fillStyle = '#33415c';
+      ctx.fillStyle = '#52607a';
       for (let d = 0; d < dayCount; d++) {
-        ctx.fillText(dayNames[d], gridX + d * colW + colW / 2, cardY + 40);
+        ctx.fillText(dayNames[d], gx + d * colW + colW / 2, gridCardY + 38);
       }
 
-      // Horizontal hour lines & labels
+      // Vertical dividers (#efeced)
+      ctx.strokeStyle = '#efeced';
+      ctx.lineWidth = 1.25;
+      for (let d = 0; d <= dayCount; d++) {
+        const x = gx + d * colW;
+        ctx.beginPath(); ctx.moveTo(x, gridCardY); ctx.lineTo(x, gy + gh); ctx.stroke();
+      }
+
+      // Horizontal hour dividers & time labels
       ctx.textAlign = 'right';
       ctx.font = `600 18px ${fontFamily}`;
       for (let i = 0; i <= hours; i++) {
-        const y = gridY + i * rowH;
-        ctx.strokeStyle = i === 0 ? '#d2dceb' : '#edf1f8';
-        ctx.lineWidth = i === 0 ? 1.5 : 1;
-        ctx.beginPath(); ctx.moveTo(cardX + 12, y); ctx.lineTo(cardX + cardW - 12, y); ctx.stroke();
+        const y = gy + i * rowH;
+        ctx.beginPath(); ctx.moveTo(gridCardX, y); ctx.lineTo(gridCardX + gridCardW, y); ctx.stroke();
         if (i < hours) {
-          ctx.fillStyle = '#6c7b95';
-          ctx.fillText(`${String(startHour + i).padStart(2, '0')}:00`, gridX - 12, y + 22);
+          ctx.fillStyle = '#52607a';
+          ctx.fillText(`${String(startHour + i).padStart(2, '0')}:00`, gx - 14, y + 26);
         }
       }
 
-      // Vertical day dividers
-      for (let d = 0; d <= dayCount; d++) {
-        const x = gridX + d * colW;
-        ctx.strokeStyle = '#edf1f8';
-        ctx.lineWidth = 1;
-        ctx.beginPath(); ctx.moveTo(x, gridY); ctx.lineTo(x, gridY + gridH); ctx.stroke();
-      }
-
-      // Event blocks
-      ctx.textAlign = 'left';
       for (const e of entries) {
         if (e.day >= dayCount) continue;
         const sMin = toMin(e.start) - startHour * 60;
         const eMin = toMin(e.end) - startHour * 60;
-        const bx = gridX + e.day * colW + 5;
-        const by = gridY + (sMin / 60) * rowH + 3;
-        const bw = colW - 10;
-        const bh = Math.max(28, ((eMin - sMin) / 60) * rowH - 6);
-
-        roundRect(ctx, bx, by, bw, bh, 12);
-        ctx.fillStyle = e.palette.bg;
-        ctx.fill();
-        ctx.strokeStyle = e.palette.border;
-        ctx.lineWidth = 1.6;
-        ctx.stroke();
-
-        // Accent bar
-        roundRect(ctx, bx + 1, by + 6, 4, Math.max(12, bh - 12), 2);
-        ctx.fillStyle = e.palette.dot;
-        ctx.fill();
-
-        ctx.save();
-        roundRect(ctx, bx, by, bw, bh, 12);
-        ctx.clip();
-        ctx.fillStyle = e.palette.text;
-        ctx.font = `700 ${bw < 130 ? 15 : 17}px ${fontFamily}`;
-        const label = opts.showDetails && e.course.code ? e.course.code : e.course.name;
-        let ty = by + 23;
-        for (const line of wrapLines(ctx, label, bw - 20, 2)) {
-          ctx.fillText(line, bx + 12, ty);
-          ty += 19;
-        }
-        if (opts.showDetails && bh >= 58) {
-          ctx.fillStyle = e.palette.text;
-          ctx.globalAlpha = 0.85;
-          ctx.font = `500 13px ${fontFamily}`;
-          const nameLines = wrapLines(ctx, e.course.name, bw - 20, Math.min(3, Math.floor((bh - ty + by - 22) / 16)));
-          for (const line of nameLines) {
-            if (ty + 14 > by + bh - 18) break;
-            ctx.fillText(line, bx + 12, ty);
-            ty += 16;
-          }
-          ctx.globalAlpha = 1;
-        }
-        if (bh >= 44) {
-          ctx.fillStyle = e.palette.text;
-          ctx.globalAlpha = 0.78;
-          ctx.font = `600 13px ${fontFamily}`;
-          ctx.fillText(`${e.start}–${e.end}`, bx + 12, Math.min(by + bh - 10, ty + 2));
-          ctx.globalAlpha = 1;
-        }
-        if (opts.showDetails && e.location && bh >= 90) {
-          ctx.fillStyle = e.palette.text;
-          ctx.globalAlpha = 0.72;
-          ctx.font = `500 12px ${fontFamily}`;
-          const loc = wrapLines(ctx, e.location, bw - 20, 1)[0] || '';
-          ctx.fillText(loc, bx + 12, by + bh - 10);
-          ctx.globalAlpha = 1;
-        }
-        ctx.restore();
+        const bx = gx + e.day * colW + 4;
+        const by = gy + (sMin / 60) * rowH + 4;
+        const bw = colW - 8;
+        const bh = Math.max(30, ((eMin - sMin) / 60) * rowH - 8);
+        drawEventBlock(ctx, bx, by, bw, bh, e, opts, fontFamily, true);
       }
     } else {
-      // Landscape 16:9: Days as rows, Hours as columns (matches Term Nee desktop agenda!)
-      const axisW = 132;
+      // Landscape 16:9: 1:1 mirror of Term Nee web .agenda timetable
+      const axisW = 136;
       const headH = 54;
-      const gridX = cardX + axisW;
-      const gridY = cardY + headH;
-      const gridW = cardW - axisW - 20;
-      const gridH = cardH - headH - 16;
-      const colW = gridW / hours;
-      const rowH = gridH / dayCount;
+      const gx = gridCardX + axisW;
+      const gy = gridCardY + headH;
+      const gw = gridCardW - axisW;
+      const gh = gridCardH - headH;
+      const colW = gw / hours;
+      const rowH = gh / dayCount;
 
-      // Hour headers
-      ctx.font = `600 16px ${fontFamily}`;
+      // Exact #fbfafb header and left day column
+      ctx.fillStyle = '#fbfafb';
+      ctx.fillRect(gridCardX, gridCardY, gridCardW, headH);
+      ctx.fillRect(gridCardX, gy, axisW, gh);
+
+      // Corner label ("วัน / เวลา" / "Day / Time")
+      ctx.fillStyle = '#52607a';
+      ctx.font = `650 16px ${fontFamily}`;
       ctx.textAlign = 'left';
-      ctx.fillStyle = '#6c7b95';
+      ctx.fillText(tr('วัน / เวลา', 'Day / Time'), gridCardX + 18, gridCardY + 33);
+
+      // Vertical hour lines & labels (#efeced)
+      ctx.strokeStyle = '#efeced';
+      ctx.lineWidth = 1.25;
       for (let i = 0; i <= hours; i++) {
-        const x = gridX + i * colW;
-        ctx.strokeStyle = i === 0 ? '#d2dceb' : '#edf1f8';
-        ctx.lineWidth = i === 0 ? 1.5 : 1;
-        ctx.beginPath(); ctx.moveTo(x, cardY + 14); ctx.lineTo(x, gridY + gridH); ctx.stroke();
+        const x = gx + i * colW;
+        ctx.beginPath(); ctx.moveTo(x, gridCardY); ctx.lineTo(x, gy + gh); ctx.stroke();
         if (i < hours) {
-          ctx.fillText(`${String(startHour + i).padStart(2, '0')}:00`, x + 8, cardY + 34);
+          ctx.fillStyle = '#52607a';
+          ctx.font = `500 15px ${fontFamily}`;
+          ctx.fillText(`${String(startHour + i).padStart(2, '0')}:00`, x + 10, gridCardY + 33);
         }
       }
 
-      // Day rows
-      for (let d = 0; d < dayCount; d++) {
-        const y = gridY + d * rowH;
-        ctx.strokeStyle = d === 0 ? '#d2dceb' : '#edf1f8';
-        ctx.lineWidth = d === 0 ? 1.5 : 1;
-        ctx.beginPath(); ctx.moveTo(cardX + 16, y); ctx.lineTo(cardX + cardW - 16, y); ctx.stroke();
-        ctx.fillStyle = '#24324d';
-        ctx.font = `700 20px ${fontFamily}`;
-        ctx.textAlign = 'left';
-        ctx.fillText(dayNames[d], cardX + 24, y + rowH / 2 + 7);
+      // Horizontal day lines & labels (#efeced)
+      for (let d = 0; d <= dayCount; d++) {
+        const y = gy + d * rowH;
+        ctx.beginPath(); ctx.moveTo(gridCardX, y); ctx.lineTo(gridCardX + gridCardW, y); ctx.stroke();
+        if (d < dayCount) {
+          ctx.fillStyle = '#17223a';
+          ctx.font = `650 18px ${fontFamily}`;
+          ctx.fillText(dayNames[d], gridCardX + 18, y + rowH / 2 + 6);
+        }
       }
 
-      // Event blocks
+      // Draw event blocks matching .agenda-event exactly
       for (const e of entries) {
         if (e.day >= dayCount) continue;
         const sMin = toMin(e.start) - startHour * 60;
         const eMin = toMin(e.end) - startHour * 60;
-        const bx = gridX + (sMin / 60) * colW + 4;
-        const by = gridY + e.day * rowH + 8;
-        const bw = Math.max(46, ((eMin - sMin) / 60) * colW - 8);
+        const bx = gx + (sMin / 60) * colW + 3;
+        const by = gy + e.day * rowH + 8;
+        const bw = Math.max(48, ((eMin - sMin) / 60) * colW - 6);
         const bh = rowH - 16;
-
-        roundRect(ctx, bx, by, bw, bh, 12);
-        ctx.fillStyle = e.palette.bg;
-        ctx.fill();
-        ctx.strokeStyle = e.palette.border;
-        ctx.lineWidth = 1.6;
-        ctx.stroke();
-
-        roundRect(ctx, bx + 1, by + 8, 4, Math.max(12, bh - 16), 2);
-        ctx.fillStyle = e.palette.dot;
-        ctx.fill();
-
-        ctx.save();
-        roundRect(ctx, bx, by, bw, bh, 12);
-        ctx.clip();
-        ctx.fillStyle = e.palette.text;
-        ctx.font = `700 ${bw < 130 ? 14 : 16}px ${fontFamily}`;
-        const lines = wrapLines(ctx, e.course.name, bw - 22, 2);
-        let ty = by + 26;
-        for (const line of lines) {
-          ctx.fillText(line, bx + 13, ty);
-          ty += 19;
-        }
-        ctx.globalAlpha = 0.82;
-        ctx.font = `600 13px ${fontFamily}`;
-        const sub = [
-          `${e.start}–${e.end}`,
-          opts.showDetails && e.course.section ? `Sec ${e.course.section}` : '',
-          opts.showDetails && e.location ? e.location : '',
-        ].filter(Boolean).join(' · ');
-        if (ty + 10 <= by + bh - 8) {
-          ctx.fillText(wrapLines(ctx, sub, bw - 22, 1)[0] || '', bx + 13, ty + 2);
-        }
-        ctx.globalAlpha = 1;
-        ctx.restore();
+        drawEventBlock(ctx, bx, by, bw, bh, e, opts, fontFamily, false);
       }
     }
 
-    // Empty state message
-    if (!entries.length) {
-      ctx.fillStyle = '#6c7b95';
-      ctx.font = `600 ${isPortrait ? 28 : 24}px ${fontFamily}`;
-      ctx.textAlign = 'center';
-      ctx.fillText(tr('ยังไม่มีคาบเรียนในเทอมนี้', 'No scheduled classes in this term'), w / 2, cardY + cardH / 2);
-    }
+    ctx.restore();
 
-    // Footer watermark
-    ctx.textAlign = 'right';
-    ctx.fillStyle = '#73829e';
-    ctx.font = `500 ${isPortrait ? 20 : 15}px ${fontFamily}`;
-    ctx.fillText('termnee.cu-planner.workers.dev', w - padX, h - (isPortrait ? 46 : 24));
+    // Outer border of .agenda-scroll
+    roundRect(ctx, gridCardX, gridCardY, gridCardW, gridCardH, 16);
+    ctx.strokeStyle = '#dde4ef';
+    ctx.lineWidth = 1.5;
+    ctx.stroke();
+
+    // Footer inside card
+    const footY = outerY + outerH - (isPortrait ? 24 : 15);
+    ctx.fillStyle = '#6c7b95';
+    ctx.font = `500 ${isPortrait ? 18 : 14}px ${fontFamily}`;
     ctx.textAlign = 'left';
-    ctx.fillText(tr(`ทั้งหมด ${items.length} วิชา`, `${items.length} courses`), padX, h - (isPortrait ? 46 : 24));
+    ctx.fillText(tr(`ทั้งหมด ${items.length} วิชา`, `${items.length} courses`), outerX + innerPad, footY);
+    ctx.textAlign = 'right';
+    ctx.fillText('termnee.cu-planner.workers.dev', outerX + outerW - innerPad, footY);
   }
 
   function open({ dialog, openDialog, items, title, subtitle }) {
@@ -405,7 +390,7 @@
         <button type="button" class="button small secondary" data-img-format="portrait" aria-pressed="false">${tr('แนวตั้ง 9:16 · Wallpaper', 'Portrait 9:16 · Wallpaper')}</button>
       </div>
       <label class="study-check"><input type="checkbox" name="show-details" checked> ${tr('แสดงรหัสวิชา เซกชัน และชื่อห้อง', 'Show course code, section and room')}</label>
-      <div style="border:1px solid var(--line);border-radius:.85rem;overflow:hidden;background:#f8fafd;display:grid;place-items:center;padding:.5rem">
+      <div style="border:1px solid var(--line);border-radius:.85rem;overflow:hidden;background:#f6f8fb;display:grid;place-items:center;padding:.5rem">
         <canvas id="schedule-canvas" style="width:100%;max-height:22rem;height:auto;object-fit:contain;border-radius:.5rem"></canvas>
       </div>
       <div class="actions">
