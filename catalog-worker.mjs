@@ -53,6 +53,7 @@ function normalize(course) {
     englishName: name,
     credits: Number(course.credit),
     gened: genEdTypes.includes(course.genEdType),
+    genEdType: genEdTypes.includes(course.genEdType) ? course.genEdType : '',
     exams: ['midterm', 'final'].flatMap(kind => {
       const date = exam(course[kind]);
       return date ? [{ ...date, kind }] : [];
@@ -228,6 +229,7 @@ const privacyHtml = publicPage('Privacy Policy', `<main class="policy">
 <p>Term Nee stores the study plans, timetables, grades, and scores you save. You can access them by signing in with the same Google account. You can edit your course details or download a plan from the app.</p>
 <p>Course searches send your query, filters, academic year, term, and academic system to CU Get Reg. When you import an existing plan, Term Nee shows a summary and asks you to confirm before saving it to your account.</p>
 <p>Your optional profile photo, name, contact email and study year are stored in your Term Nee account. Your contact email can be edited from the app.</p>
+<p>Calendar sharing is off by default. If enabled, anyone with the private link can read the selected term's class and/or exam times, course titles, sections and rooms. Google Calendar may retain copies after you revoke the link. Term Nee stores only a hash of the link token and your subscription settings.</p>
 <p>The sign-in cookie lasts up to seven days. Signing out ends the session on that device.</p>
 <a href="/">Return to Term Nee</a></main>`);
 
@@ -238,11 +240,21 @@ export default {
       try { return await googleAuth(request, url, env); }
       catch { return json({ error: 'sign-in unavailable' }, 503); }
     }
-    const protectedRoute = ['/', '/api/account', '/api/courses'].includes(url.pathname);
+    const feed = /^\/calendar\/([A-Za-z0-9_-]{43})\.ics$/.exec(url.pathname);
+    if (feed && ['GET','HEAD'].includes(request.method)) {
+      try { return await readCalendar(request, env.DB, feed[1]); }
+      catch { return new Response(null,{status:503,headers:privateHeaders}); }
+    }
+    const protectedRoute = ['/', '/api/account', '/api/courses', '/api/calendar'].includes(url.pathname);
     let id;
     if (protectedRoute) {
       try { id = await sessionUser(request, env.DB); }
       catch { return json({ error: 'storage unavailable' }, 503); }
+    }
+    if (url.pathname === '/api/calendar') {
+      if (!id) return json({error:'sign in'},401);
+      try { return await manageCalendar(request, url, env.DB, id); }
+      catch { return json({error:'calendar unavailable'},503); }
     }
     if (url.pathname === '/api/account') return id ? account(request, url, env.DB, id) : json({ error: 'sign in' }, 401);
     if (url.pathname === '/api/courses') {

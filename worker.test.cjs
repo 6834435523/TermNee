@@ -216,6 +216,27 @@ test('Google login, private plans, backup validation and catalog limits', async 
     assert.equal(Object.hasOwn(cleaned.records['c-2301286'], 'unexpected'), false);
     assert.throws(() => globalThis.TermNeePlanData.validate({ ...backup, records: JSON.parse('{"__proto__":{}}') }));
 
+    const manage = (method, owner=a.owner, session=first) => request('/api/calendar',{
+      method,headers:{origin,cookie:session,'x-term-nee-account':owner,'content-type':'application/json'},
+      ...(method==='POST'?{body:JSON.stringify({revision:1,mode:curriculumMode,term:curriculumPlan.term,
+        from:'2026-01-01',to:'2026-04-30',classes:true,exams:true})}:{})
+    });
+    assert.equal((await request('/api/calendar')).status,401);
+    assert.equal((await manage('POST',a.owner,second)).status,403);
+    assert.equal((await manage('GET')).status,200);
+    const {path} = await (await manage('POST')).json();
+    assert.match(path,/^\/calendar\/[A-Za-z0-9_-]{43}\.ics$/);
+    const feed = await request(path);
+    assert.equal(feed.status,200);
+    const text = await feed.text();
+    assert.match(text,/BEGIN:VCALENDAR/);
+    assert.doesNotMatch(text,/Demo Student|example\.test|Calculus I|BEGIN:VEVENT/);
+    assert.equal((await (await manage('GET',b.owner,second)).json()).enabled,false);
+    const replacement = await (await manage('POST')).json();
+    assert.equal((await request(path)).status,404);
+    assert.equal((await manage('DELETE')).status,200);
+    assert.equal((await request(replacement.path)).status,404);
+
     const query = program => `/api/courses?q=2301286&year=2569&term=1&kind=all&program=${program}`;
     for (const program of ['S', 'T', 'I']) assert.equal((await request(query(program), { headers: { cookie: first } })).status, 200);
     assert.deepEqual(catalogPrograms, ['S', 'T', 'I']);
@@ -224,7 +245,7 @@ test('Google login, private plans, backup validation and catalog limits', async 
     assert.equal(start.headers.get('x-next-offset'), '18');
     const firstPage = await start.json();
     assert.equal(firstPage.length, 18);
-    assert.ok(firstPage.every(c => c.gened));
+    assert.ok(firstPage.every(c => c.gened && c.genEdType==='HU'));
     const end = await gened(18);
     assert.equal(end.headers.get('x-next-offset'), null);
     assert.deepEqual((await end.json()).map(c => c.code), ['2000018','2000019']);
@@ -246,4 +267,55 @@ test('Google login, private plans, backup validation and catalog limits', async 
     globalThis.fetch = nativeFetch;
     database.close();
   }
+});
+
+const tools = require('./dist/study-tools.js');
+const {calendar} = require('./dist/calendar.js');
+
+test('simulator propagates only new gaps, handles retakes, and never writes to the plan',()=>{
+  const rows = ['a','b','c'].map((code,i)=>({id:code,code,term:i,credits:3,prerequisites:i?['abc'[i-1]]:[]}));
+  const original = structuredClone(rows);
+  assert.deepEqual(tools.related(rows,'b'),{before:[rows[0]],after:[rows[2]]});
+  const drop = tools.simulate(rows,'a','W');
+  assert.deepEqual(drop.affected.map(c=>c.code),['b','c']);
+  assert.equal(drop.terms[0].after,0);
+  assert.equal(tools.simulate(rows,'a','F').after,0);
+  assert.equal(tools.simulate(rows,'a','move',1).affected.length,2);
+  assert.equal(tools.simulate([...rows,{...rows[0],id:'retake',grade:'S'}],'a','F').affected.length,0);
+  assert.deepEqual(rows,original);
+});
+
+test('GenEd filtering checks every meeting, exam, section, area and touching endpoints',()=>{
+  const slot = {day:1,start:'10:00',end:'11:00'};
+  const exam = {date:'2027-02-01',start:'08:30',end:'11:30'};
+  const busy = [{code:'a',sessions:[slot],exams:[exam]}];
+  const good = {sessions:[{...slot,start:'11:00',end:'12:00'}]};
+  const c = {code:'b',genEdType:'SO',exams:[],sections:[good,{...good,closed:true},{sessions:[]},{sessions:[...good.sessions,slot]}]};
+  const f = {area:'SO',day:'1',free:true,from:'09:00',to:'12:00'};
+  assert.deepEqual(tools.fittingSections(c,busy,f),[good]);
+  for(const change of [{area:'HU'},{day:'3'},{to:'11:30'}]) assert.deepEqual(tools.fittingSections(c,busy,{...f,...change}),[]);
+  assert.deepEqual(tools.fittingSections({...c,exams:[exam]},busy,f),[]);
+});
+
+test('exam countdown follows Bangkok midnight and exam boundaries',()=>{
+  const exam={date:'2027-03-01',start:'08:00',end:'11:00'};
+  assert.deepEqual(tools.countdown(exam,Date.parse('2027-02-28T00:30Z')),{status:'future',days:1,hours:0,minutes:30});
+  assert.equal(tools.countdown(exam,Date.parse('2027-03-01T01:00Z')).status,'active');
+  assert.equal(tools.countdown(exam,Date.parse('2027-03-01T04:00Z')).status,'past');
+});
+
+test('ICS uses UTC, starts on the right weekday, escapes text and omits unrelated data',()=>{
+  const course = {code:'2301107',id:'c-2301107',term:0,name:'A,\nB',grade:'A',sessions:[
+    {day:0,start:'09:00',end:'11:00',location:'อาคาร'.repeat(30)}],
+    exams:[{date:'2027-05-12',kind:'final',start:'08:30',end:'10:30'}]};
+  const settings={term:0,classes:true,exams:true,from:'2027-01-05',to:'2027-04-30'};
+  const file=calendar([course,{...course,grade:'W'},{...course,term:1}],settings);
+  assert.equal(file.count,2);
+  assert.match(file.text,/DTSTART:20270111T020000Z/);
+  assert.match(file.text,/DTSTART:20270512T013000Z/);
+  assert.match(file.text,/RRULE:FREQ=WEEKLY;UNTIL=20270430T165900Z/);
+  assert.ok(file.text.includes('A\\,\\nB'));
+  assert.ok(file.text.split('\r\n').every(line=>Buffer.byteLength(line)<=75));
+  assert.equal(calendar([course],{...settings,classes:false}).count,1);
+  assert.throws(()=>calendar([course],{...settings,from:'2027-02-31'}));
 });

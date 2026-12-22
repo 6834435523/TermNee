@@ -74,6 +74,31 @@
   let loadInProgress = false;
   const attemptedNames = new Set();
 
+  const tools = window.createStudyTools({
+    dialog, openDialog, escape, option, termOptions, termLabel,
+    snapshot() {
+      const all = getCourses();
+      const {term, year} = state;
+      const range = isComSci() || state.profile?.system === 'S' ? semesterDates[year + Math.floor(term/3)]?.[term%3] : null;
+      const busy = all.filter(c=>c.code && c.term===term && c.grade!=='W').map(withDefaultSchedule);
+      return {term, range, busy, all, rows:all, linked:isComSci(), source:activeCurriculum()?.source};
+    },
+    async calendarRequest(method, options) {
+      const plan = state;
+      if (method==='POST') {
+        await flushAccount();
+        if (plan!==state || dirty || writeBlocked || saving) throw new Error('Unsaved plan');
+      }
+      const response = await fetch('/api/calendar', {
+        method, cache:'no-store', signal:AbortSignal.timeout(12000),
+        headers:{'content-type':'application/json','x-term-nee-account':accountState.owner},
+        body:options ? JSON.stringify({...options,mode:activePlan,revision:accountState.revision}) : undefined
+      });
+      if (!response.ok) throw new Error('Calendar unavailable');
+      return {...await response.json(),year:plan.year};
+    }
+  });
+
   function defaultPlan(mode) {
     if (mode === 'comsci') return planData.initial(mode);
     const today = bangkokDate.format(new Date());
@@ -681,6 +706,7 @@
       </section>
       <section class="card planner-sheet"><div class="card-head list-heading"><div><h2>รายวิชาตามเทอม</h2><p class="helper">${quantity(validRows.length, 'course')} · ${quantity(scheduleCredits, 'credit')}</p></div><button class="button" data-act="catalog" type="button"><span class="add-icon" aria-hidden="true"></span>เพิ่มวิชา / วิชาเลือก</button></div>
       <div class="term-bar">${termPicker('plan-term')}<div class="actions">${pausedButton()}<a href="#roadmap" class="text-button">ผังรายเทอมทั้งหมด</a><button class="text-button" data-act="settings" type="button">คณะและหลักสูตร</button></div></div>
+      ${tools.bar('sim','flow','finder')}
       ${curriculumNotice()}
       ${rows.length ? `<div class="course-list-heading" aria-hidden="true"><span>รายวิชา</span><span>สถานะ / เกรด</span><span></span></div><ul class="course-list" aria-label="รายวิชาตามเทอม">${rows.map(course => `<li class="course-row">
         ${courseIdentity(course, true)}
@@ -695,7 +721,7 @@
   function roadmapPage(all, actual, progress) {
     const a = activeCurriculum();
     if (a) {
-      return `<header class="workspace-heading roadmap-heading"><div><h1>ผังรายเทอมทั้งหลักสูตร</h1><p>${planLabel()}</p></div><a href="#plan" class="button secondary small">กลับไปหน้าแผนรายเทอม</a></header>${fullPath()}`;
+      return `<header class="workspace-heading roadmap-heading"><div><h1>ผังรายเทอมทั้งหลักสูตร</h1><p>${planLabel()}</p></div><a href="#plan" class="button secondary small">กลับไปหน้าแผนรายเทอม</a></header>${tools.bar('flow','sim')}${fullPath()}`;
     }
     const totalYears = state.profile?.years || 4;
     const grouped = new Map();
@@ -798,7 +824,7 @@
       <div class="table-wrap"><table><thead><tr><th scope="col">Date / Time</th><th scope="col">Course</th></tr></thead><tbody>${exams.map(exam => {
         const date = new Date(`${exam.date}T00:00:00Z`);
         const dateLabel = Number.isFinite(date.getTime()) ? examDate.format(date) : exam.date;
-        return `<tr><td><time datetime="${escape(exam.date)}" class="nowrap">${escape(dateLabel)}</time><small class="helper nowrap">${escape(exam.start)}–${escape(exam.end)}</small></td><td><button type="button" class="text-button" data-act="edit" data-id="${escape(exam.course.id)}" lang="en">${escape(exam.course.name)}</button></td></tr>`;
+        return `<tr><td><time datetime="${escape(exam.date)}" class="nowrap">${escape(dateLabel)}</time><small class="helper nowrap">${escape(exam.start)}–${escape(exam.end)}</small>${tools.countdown(exam)}</td><td><button type="button" class="text-button" data-act="edit" data-id="${escape(exam.course.id)}" lang="en">${escape(exam.course.name)}</button></td></tr>`;
       }).join('')}</tbody></table></div></section>`;
   }
 
@@ -813,6 +839,7 @@
     return `${hero('ตารางเรียนและตารางสอบ', termLabel(state.term, true), '<button class="button" data-act="catalog" type="button"><span class="add-icon" aria-hidden="true"></span>เพิ่มวิชา</button>')}
       <section class="card stack schedule-card"><div class="row wrap timetable-heading"><div><h2>ตารางประจำสัปดาห์</h2><p class="helper">มีเวลาเรียน ${scheduled} จาก ${items.length} วิชา</p></div>${termPicker('schedule-term')}</div>
       ${items.length ? '<div class="row wrap"><p class="helper">'+(scheduleLookup?.plan === state && scheduleLookup.term === state.term ? 'กำลังค้นเวลาเรียนและเวลาสอบ…' : scheduled || hasDefaults ? 'กดคาบเรียนเพื่อเปลี่ยนเซกชันหรือเวลา' : 'ค้นเวลาและเซกชันของวิชาในเทอมนี้จาก CU Get Reg')+'</p><button class="button small secondary" type="button" data-act="fill-schedule" '+(scheduleLookup ? 'disabled' : '')+'>ค้นเวลาเรียนและเวลาสอบ</button></div>' : '<div class="actions"><button class="text-button" data-act="catalog" type="button">ค้นหาและเพิ่มวิชา</button></div>'}
+      <div class="row wrap" style="gap:.45rem">${tools.bar('finder','calendar')}<button class="button small secondary" type="button" data-act="save-schedule-image">บันทึกรูปตาราง</button></div>
       ${conflictNotice(classConflicts)}${agendaGrid(items, clashes)}
       ${pausedButton()}
       </section>
@@ -939,6 +966,7 @@
     const pages = { plan: planPage, roadmap: roadmapPage, schedule: schedulePage, grades: gradesPage, gpa: gpaPage, scores: scoresPage };
     main.innerHTML = needsAcademicSetup() ? '<section class="card stack academic-welcome"><div><h1>เริ่มวางแผนการเรียน</h1><p class="helper">เลือกคณะ หลักสูตร และปีเข้าเพื่อเปิดแผนของคุณ</p></div><div class="actions"><button class="button" type="button" data-act="settings">เลือกคณะและหลักสูตร</button></div></section>' : pages[selectedPage](all, actual, progress);
     enhanceSelects(main);
+    tools.tick();
     nav.querySelectorAll('a').forEach(link => {
       if (link.hash === `#${selectedPage}`) link.setAttribute('aria-current', 'page'); else link.removeAttribute('aria-current');
     });
@@ -1032,7 +1060,8 @@
   function fullPath() {
     const a=activeCurriculum();
     if (!a) return `<section class="card stack path"><h2>แผนตลอดหลักสูตร</h2><p>ยังไม่มีผังที่ยืนยันสำหรับแผนนี้ รายวิชาด้านล่างเป็นข้อมูลส่วนตัว</p><button class="text-button" data-act="settings">ตรวจรุ่นและแผนย่อย</button></section>`;
-    const list=items=>`<ul>${items.map(([code,name,credits,kind,max])=>`<li><span><small>${escape(code || 'ไม่ระบุรหัสตายตัว')} · ${escape(paths.labels[kind])}</small>${escape(englishTitle({code,name}))}</span><b>${credits}${max!=null?'–'+escape(max):''}</b></li>`).join('')}</ul>`;
+    const planCodes = new Set(getCourses().map(c=>c.code));
+    const list=items=>`<ul>${items.map(([code,name,credits,kind,max])=>`<li><span><small>${escape(code || 'ไม่ระบุรหัสตายตัว')} · ${escape(paths.labels[kind])}</small>${code && planCodes.has(code) ? `<button type="button" class="flow-link" lang="en" data-act="flow-code" data-value="${escape(code)}">${escape(englishTitle({code,name}))}</button>` : escape(englishTitle({code,name}))}</span><b>${credits}${max!=null?'–'+escape(max):''}</b></li>`).join('')}</ul>`;
     const card=({year,period,term,items,activity})=>{
       const annual=term===null;
       const current=annual ? terms[state.term].year===year : state.term===term;
@@ -1408,14 +1437,14 @@
 
   let catalogGroup = '';
 
-  function catalogDialog(id = '', initialQuery = '', group = '') {
+  function catalogDialog(id = '', initialQuery = '', group = '', finder = false) {
     catalogGroup = Object.hasOwn(groups, group) ? group : '';
     const slot = getCourse(id);
     const term = sectionDraft ? Number(sectionDraft.form.elements.term.value) : state.term;
     const preferGenEd = ['special', 'gened'].includes(slot?.group || catalogGroup);
-    openDialog(initialQuery ? 'ค้นหาเซกชัน' : 'เพิ่มวิชา', `<form class="stack" id="catalog-form" data-form="catalog" data-id="${escape(id)}" data-term="${term}"><p class="helper">${slot?.slot && !slot.code ? `เลือกวิชาสำหรับ ${escape(slot.name)}` : termLabel(term, true)}</p>
+    openDialog(finder ? 'GenEd Finder' : initialQuery ? 'ค้นหาเซกชัน' : 'เพิ่มวิชา', `<form class="stack" id="catalog-form" ${finder ? 'data-finder' : ''} data-form="catalog" data-id="${escape(id)}" data-term="${term}"><p class="helper">${slot?.slot && !slot.code ? `เลือกวิชาสำหรับ ${escape(slot.name)}` : termLabel(term, true)}</p>
       <label>ชื่อหรือรหัสวิชา<input name="query" minlength="2" maxlength="85" value="${escape(initialQuery)}" ${initialQuery ? 'readonly' : ''} placeholder="เช่น 2301265 หรือ Data Structures"></label>
-      <label>ประเภทวิชา<select name="catalog-group">${option('all', 'ทุกวิชา', slot?.group || catalogGroup)}${option('gened', 'GenEd', !initialQuery && preferGenEd ? 'gened' : 'all')}</select></label>
+      ${finder ? '<input name="catalog-group" type="hidden" value="gened">'+tools.finder() : `<label>ประเภทวิชา<select name="catalog-group">${option('all', 'ทุกวิชา', slot?.group || catalogGroup)}${option('gened', 'GenEd', !initialQuery && preferGenEd ? 'gened' : 'all')}</select></label>`}
       <div class="actions"><button class="button" type="submit">ค้นใน CU Get Reg</button>${initialQuery ? `<button class="button secondary" data-act="back-to-course" type="button">กลับไปแก้ไขวิชา</button>` : `<button class="button secondary" data-act="manual" data-id="${escape(id)}" type="button">กรอกวิชาเอง</button>`}</div></form>
       <div id="catalog-results" class="stack" style="margin-top:.8rem" aria-live="polite"><p class="helper">${courseLink('https://cugetreg.com/T/courses', 'เปิดคลังรายวิชา CU Get Reg')}</p></div>
       ${!isComSci() && !initialQuery && !id && !catalogGroup ? electiveOptions(term) : ''}`, initialQuery ? '' : '[name="query"]');
@@ -1450,7 +1479,11 @@
     const data = new FormData(form);
     const params = catalogParams(String(data.get('query')).trim(), Number(form.dataset.term), String(data.get('catalog-group')));
     const results = dialog.querySelector('#catalog-results');
-    const key = params.toString();
+    const finder = form.hasAttribute('data-finder');
+    const key = finder ? JSON.stringify([...data]) : params.toString();
+    if (finder && data.get('from') && data.get('to') && data.get('to') <= data.get('from')) {
+      results.textContent = 'เวลาสิ้นสุดต้องอยู่หลังเวลาเริ่ม'; return;
+    }
     if (form.dataset.search !== key || !form.dataset.next) append = false;
     if (append) params.set('offset', form.dataset.next);
     if (params.get('q').length < 2 && !(params.get('kind') === 'gened' && !params.get('q'))) {
@@ -1475,10 +1508,13 @@
       if (!dialog.open || !form.isConnected) return;
       const seen = new Set(catalogMatches.map(c => c.code));
       const start = catalogMatches.length;
+      const filters = finder ? Object.fromEntries(data) : null;
+      const busy = finder ? getCourses().filter(c=>c.term===state.term && c.code && c.grade!=='W').map(withDefaultSchedule) : [];
       for (const course of matches) {
         if (seen.has(course.code) || (sectionDraft && course.code !== params.get('q'))) continue;
         course.proof = window.GenEd.evidence(course.code, params.get('program'), params.get('year'), params.get('term'));
         if (genEd && !course.gened && !course.proof) continue;
+        if (finder && !tools.filter(course,filters,busy)) continue;
         catalogMatches.push(course);
         seen.add(course.code);
       }
@@ -1488,14 +1524,14 @@
       else results.querySelector('.catalog-footer')?.remove();
       const rows = catalogMatches.slice(start).map((course, i) => {
         const index = i + start;
-        return `<div class="row"><div><strong lang="en">${escape(englishTitle(course))}</strong><p class="helper">${escape(course.code)} · ${unit(course.credits)} credits</p>${genEdEvidence(course)}</div><button class="button small secondary" data-act="choose-catalog" data-value="${index}" data-id="${escape(form.dataset.id)}" type="button">เลือก</button></div>`;
+        return `<div class="row"><div><strong lang="en">${escape(englishTitle(course))}</strong><p class="helper">${escape(course.code)} · ${unit(course.credits)} credits</p>${genEdEvidence(course)}${finder ? tools.result(course) : ''}</div><button class="button small secondary" data-act="choose-catalog" data-value="${index}" data-id="${escape(form.dataset.id)}" type="button">เลือก</button></div>`;
       }).join('');
-      const empty = catalogMatches.length || next ? '' : '<p class="helper">ไม่พบวิชาในเทอมนี้ ลองค้นด้วยรหัสวิชาหรือเปลี่ยนเทอม</p>';
+      const empty = catalogMatches.length || next ? '' : finder ? (document.documentElement.lang==='en' ? 'No matching sections. Try changing the filters.' : 'ไม่พบเซกชันที่ตรงเงื่อนไข ลองเปลี่ยนตัวกรอง') : '<p class="helper">ไม่พบวิชาในเทอมนี้ ลองค้นด้วยรหัสวิชาหรือเปลี่ยนเทอม</p>';
       const loadMore = next && !sectionDraft ? '<button class="button secondary" type="button" data-act="catalog-more">ดูวิชาเพิ่มเติม</button>' : '';
       const help = params.get('kind') === 'gened' ? `<p class="helper">เทียบ CU Get Reg กับเอกสารจุฬาฯ ที่มีในแอป ตรวจหมวดและตอนเรียนตามหลักสูตรก่อนบันทึก</p>
-        ${params.get('q') ? '<button type="button" class="text-button" data-act="catalog-all">ค้นคำนี้ในทุกวิชา</button>' : ''}` : '';
-      const registry = registrarList(params, seen);
-      results.insertAdjacentHTML('beforeend', rows + `<div class="catalog-footer stack">${empty}${loadMore}${help}${registry}</div>`);
+        ${!finder && params.get('q') ? '<button type="button" class="text-button" data-act="catalog-all">ค้นคำนี้ในทุกวิชา</button>' : ''}` : '';
+      const registry = finder && !params.get('q') ? '' : registrarList(params, seen);
+      results.insertAdjacentHTML('beforeend', rows + `<div class="catalog-footer stack">${finder && !rows && next ? (document.documentElement.lang==='en' ? 'No matches on this page' : 'หน้านี้ยังไม่มีวิชาที่ตรงเงื่อนไข') : ''}${empty}${loadMore}${help}${registry}</div>`);
     } catch (error) {
       if (!dialog.open || !form.isConnected) return;
       if (append) {
@@ -1782,6 +1818,15 @@
     if (act === 'reload-account') { loadAccount(); return; }
     if (!state) return;
     switch (act) {
+      case 'flow': tools.graph(id); break;
+      case 'flow-code': tools.graph(getCourses().find(c=>c.code===value)?.id); break;
+      case 'sim': tools.simulate(id); break;
+      case 'calendar': tools.calendar(); break;
+      case 'finder': {
+        const slot = getCourses().find(c=>c.term===state.term && !c.code && c.group==='gened');
+        catalogDialog(slot?.id || '', '', 'gened', true);
+        break;
+      }
       case 'grade-picker': showGradePanel(button); break;
       case 'open-select': showSelectPanel(button); break;
       case 'choose-select': {
@@ -1816,6 +1861,14 @@
       case 'profile-edit': profileDialog(); break;
       case 'data': dataDialog(); break;
       case 'fill-schedule': fillSchedule(true); break;
+      case 'save-schedule-image': {
+        const items = getCourses().filter(course => course.term === state.term && course.code && course.grade !== 'W').map(withDefaultSchedule);
+        const en = document.documentElement.lang === 'en';
+        const title = termLabel(state.term, true);
+        const subtitle = isComSci() ? 'Chulalongkorn University · Computer Science' : (faculties[state.profile.faculty] || otherUnits[state.profile.faculty] || (en ? 'Chulalongkorn University' : 'จุฬาลงกรณ์มหาวิทยาลัย'));
+        window.TermNeeScheduleImage?.open({ dialog, openDialog, items, title: window.TermNeeLocale ? window.TermNeeLocale.label(title) : title, subtitle });
+        break;
+      }
       case 'day':
         scheduleDay = Number(value);
         render();
@@ -1917,6 +1970,7 @@
 
   document.addEventListener('change', event => {
     const input = event.target;
+    if (selectTriggers.has(input)) refreshSelectLabel(input);
     if (input.matches('[data-term-picker]')) {
       selectTerm(Number(input.value));
       focusField(document.getElementById(input.id));
@@ -1957,6 +2011,9 @@
     const dismiss = pressedOutside && onDialogBackdrop(event);
     pressedOutside = false;
     if (dismiss) closeDialog();
+  });
+  dialog.addEventListener('close', () => {
+    if (!dialog.open) dialog.querySelector('#calendar-result')?.replaceChildren();
   });
   dialog.addEventListener('cancel', () => { sectionDraft = null; closeGradePanel(); });
   gradePanel.addEventListener('pointerdown', () => {

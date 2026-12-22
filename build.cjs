@@ -39,7 +39,7 @@ function worker() {
     ...Object.fromEntries(Object.entries(icons).map(([name, base64]) => [`/icons/${name}`, { contentType: 'image/png', base64 }])),
     ...ogImage,
   };
-  return `const appHtml = ${JSON.stringify(document)};\nconst landingHtml = ${JSON.stringify(landing)};\nconst securityPolicy = ${JSON.stringify(contentPolicy(document))};\nconst landingPolicy = ${JSON.stringify(contentPolicy(landing))};\nconst publicFiles = ${JSON.stringify(files)};\n${read('dist/plan-data.js')}\n${read('google-auth.mjs')}\n${read('catalog-worker.mjs')}`;
+  return `const appHtml = ${JSON.stringify(document)};\nconst landingHtml = ${JSON.stringify(landing)};\nconst securityPolicy = ${JSON.stringify(contentPolicy(document))};\nconst landingPolicy = ${JSON.stringify(contentPolicy(landing))};\nconst publicFiles = ${JSON.stringify(files)};\n${read('dist/plan-data.js')}\n${read('google-auth.mjs')}\n${read('dist/calendar.js')}\nconst calendarReference = (()=>{ const window={};\n${read('dist/curriculum.js')}\n${read('dist/schedule-templates.js')}\n${read('dist/course-titles.js')}\nreturn window; })();\n${read('calendar-feed.mjs')}\n${read('catalog-worker.mjs')}`;
 }
 
 if (require.main === module) {
