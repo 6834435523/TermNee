@@ -81,7 +81,12 @@
       const {term, year} = state;
       const range = isComSci() || state.profile?.system === 'S' ? semesterDates[year + Math.floor(term/3)]?.[term%3] : null;
       const busy = all.filter(c=>c.code && c.term===term && c.grade!=='W').map(withDefaultSchedule);
-      return {term, range, busy, all, rows:all, linked:isComSci(), source:activeCurriculum()?.source};
+      const path = activeCurriculum();
+      const doc = window.StudyTools.evidence(path,year);
+      return {term, range, busy, all, rows:all, linked:all.some(c=>c.rule),
+        graphRows:window.StudyTools.graphRows(all,path,doc,englishTitle),
+        revision:path?.revision, source:doc?.source, planSource:path?.source,
+        confirmed:!!path && (path.from ? year>=path.from : path.intakes.includes(year))};
     },
     async calendarRequest(method, options) {
       const plan = state;
@@ -341,6 +346,7 @@
   }
 
   function getCourses(includePaused = false) {
+    const doc = window.StudyTools.evidence(activeCurriculum(),state.year);
     const paused = includePaused ? null : new Set(state.paused);
     return [...(isComSci() ? courses : []), ...state.additions].filter(course => !paused?.has(course.id)).map(course => {
       const row = { ...course, ...state.records[course.id] };
@@ -348,7 +354,7 @@
         row.name = courseNames.get(row.code) || (isEnglishName(row.englishName) ? row.englishName : `Course ${row.code}`);
       }
       row.name = englishTitle(row);
-      return row;
+      return window.StudyTools.annotate(row,doc);
     }).sort((a, b) => a.term - b.term);
   }
 
@@ -704,7 +710,7 @@
         <article class="overview-card"><h2>GPAX ปัจจุบัน</h2><p class="overview-value">${decimal(actual.average)}</p><a href="#grades" class="overview-note">ดูเกรดจริง</a></article>
         <article class="overview-card overview-term"><h2>GPA เทอมที่เลือก</h2><p class="overview-value">${decimal(termGpa.average)}</p><p class="overview-note">${termLabel(state.term, true)}</p></article>
       </section>
-      <section class="card planner-sheet"><div class="card-head list-heading"><div><h2>รายวิชาตามเทอม</h2><p class="helper">${quantity(validRows.length, 'course')} · ${quantity(scheduleCredits, 'credit')}</p></div><button class="button" data-act="catalog" type="button"><span class="add-icon" aria-hidden="true"></span>เพิ่มวิชา / วิชาเลือก</button></div>
+      <div class="stack planner-sheet"><section class="card"><div class="card-head list-heading"><div><h2>รายวิชาตามเทอม</h2><p class="helper">${quantity(validRows.length, 'course')} · ${quantity(scheduleCredits, 'credit')}</p></div><button class="button" data-act="catalog" type="button"><span class="add-icon" aria-hidden="true"></span>เพิ่มวิชา / วิชาเลือก</button></div>
       <div class="term-bar">${termPicker('plan-term')}<div class="actions">${pausedButton()}<a href="#roadmap" class="text-button">ผังรายเทอมทั้งหมด</a><button class="text-button" data-act="settings" type="button">คณะและหลักสูตร</button></div></div>
       ${tools.bar('sim','flow','finder')}
       ${curriculumNotice()}
@@ -713,7 +719,24 @@
         ${course.code ? `<span class="plan-result ${resultTone(course)}">${escape(currentResult(course) || termStatus)}</span><button data-act="edit" data-id="${escape(course.id)}" class="text-button row-edit" type="button" aria-label="แก้ไข ${escape(course.name)}">แก้ไข</button>` :
           `<span class="helper slot-status">รอเลือกวิชา</span><button data-act="catalog" data-id="${escape(course.id)}" class="text-button row-edit" type="button" aria-label="เลือกวิชาสำหรับ ${escape(course.name)}">เลือกวิชา</button>`}
         </li>`).join('')}</ul>` : '<p class="empty">เทอมนี้ยังไม่มีวิชา</p>'}
-      </section><aside class="stack planner-details"><section class="card stack"><div><h2>หน่วยกิตตามหมวด</h2><p class="helper">รวมจากวิชาที่ผ่านแล้ว</p></div>${bars}</section>
+      </section>
+      <section class="card stack study-guide-card">
+        <div><h2>เครื่องมือช่วยวางแผน</h2><p class="helper">กดเลือกเพื่อเปิดใช้งานได้ทันที</p></div>
+        <div class="study-guide-list">
+          <button type="button" class="study-guide-item" data-act="sim">
+            <span class="study-guide-icon" aria-hidden="true"><svg viewBox="0 0 24 24" width="18" height="18"><path d="M4 5h4l8 14h4m-4-4 4 4-4 4M4 19h4l3-5m2-4 3-5h4m-4-4 4 4-4 4" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="1.8"/></svg></span>
+            <span><strong>What If</strong><small>จำลองถอนวิชา (W) ได้ F หรือย้ายเทอม เพื่อดูผลต่อ GPAX และหน่วยกิตโดยไม่แก้แผนจริง</small></span>
+          </button>
+          <button type="button" class="study-guide-item" data-act="flow">
+            <span class="study-guide-icon" aria-hidden="true"><svg viewBox="0 0 24 24" width="18" height="18"><path d="M12 8v4M5 16v-4h14v4M9 2h6v6H9zM2 16h6v6H2zm14 0h6v6h-6z" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="1.8"/></svg></span>
+            <span><strong>Interactive Flowchart</strong><small>ดูผังวิชาที่ต้องเรียนก่อนและวิชาที่เรียนต่อได้จากรายวิชาในแผนของคุณ</small></span>
+          </button>
+          <button type="button" class="study-guide-item" data-act="finder">
+            <span class="study-guide-icon" aria-hidden="true"><svg viewBox="0 0 24 24" width="18" height="18"><path d="M16 16l5 5M18 10a8 8 0 1 1-16 0 8 8 0 1 1 16 0M7 10h6m-3-3v6" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="1.8"/></svg></span>
+            <span><strong>GenEd Finder</strong><small>ค้นหาวิชาศึกษาทั่วไปตามกลุ่มและวันเวลา โดยตัดเซกชันที่ชนเวลาเรียนหรือสอบ</small></span>
+          </button>
+        </div>
+      </section></div><aside class="stack planner-details"><section class="card stack"><div><h2>หน่วยกิตตามหมวด</h2><p class="helper">รวมจากวิชาที่ผ่านแล้ว</p></div>${bars}</section>
       <section class="card stack"><h2>เอกสารหลักสูตร</h2>${isComSci() ? `<p class="helper">เอกเดี่ยว แบบสหกิจศึกษา</p>${courseLink(flowchart, 'ดูผังรายเทอมจากภาควิชา')}${courseLink(source, 'ดูโครงสร้างและหมวดวิชา')}` :
         `${activeCurriculum() ? courseLink(escape(activeCurriculum().source), 'ดูผังจากคณะ') : ''}${courseLink(directory, 'ดูรายชื่อหลักสูตรจุฬาฯ')}`}</section></aside></div>`;
   }
@@ -821,10 +844,10 @@
   function examTable(exams, title) {
     if (!exams.length) return '';
     return `<section class="card stack exam-card"><div class="row"><h3>${title}</h3><span class="helper">${quantity(exams.length, 'exam')}</span></div>
-      <div class="table-wrap"><table><thead><tr><th scope="col">Date / Time</th><th scope="col">Course</th></tr></thead><tbody>${exams.map(exam => {
+      <div class="table-wrap"><table><thead><tr><th scope="col">Date / Time</th><th scope="col">Course</th><th scope="col" class="exam-countdown"></th></tr></thead><tbody>${exams.map(exam => {
         const date = new Date(`${exam.date}T00:00:00Z`);
         const dateLabel = Number.isFinite(date.getTime()) ? examDate.format(date) : exam.date;
-        return `<tr><td><time datetime="${escape(exam.date)}" class="nowrap">${escape(dateLabel)}</time><small class="helper nowrap">${escape(exam.start)}–${escape(exam.end)}</small>${tools.countdown(exam)}</td><td><button type="button" class="text-button" data-act="edit" data-id="${escape(exam.course.id)}" lang="en">${escape(exam.course.name)}</button></td></tr>`;
+        return `<tr><td><time datetime="${escape(exam.date)}" class="nowrap">${escape(dateLabel)}</time><small class="helper nowrap">${escape(exam.start)}–${escape(exam.end)}</small></td><td><button type="button" class="text-button" data-act="edit" data-id="${escape(exam.course.id)}" lang="en">${escape(exam.course.name)}</button></td><td class="exam-countdown">${tools.countdown(exam)}</td></tr>`;
       }).join('')}</tbody></table></div></section>`;
   }
 
@@ -1060,8 +1083,7 @@
   function fullPath() {
     const a=activeCurriculum();
     if (!a) return `<section class="card stack path"><h2>แผนตลอดหลักสูตร</h2><p>ยังไม่มีผังที่ยืนยันสำหรับแผนนี้ รายวิชาด้านล่างเป็นข้อมูลส่วนตัว</p><button class="text-button" data-act="settings">ตรวจรุ่นและแผนย่อย</button></section>`;
-    const planCodes = new Set(getCourses().map(c=>c.code));
-    const list=items=>`<ul>${items.map(([code,name,credits,kind,max])=>`<li><span><small>${escape(code || 'ไม่ระบุรหัสตายตัว')} · ${escape(paths.labels[kind])}</small>${code && planCodes.has(code) ? `<button type="button" class="flow-link" lang="en" data-act="flow-code" data-value="${escape(code)}">${escape(englishTitle({code,name}))}</button>` : escape(englishTitle({code,name}))}</span><b>${credits}${max!=null?'–'+escape(max):''}</b></li>`).join('')}</ul>`;
+    const list=items=>`<ul>${items.map(([code,name,credits,kind,max])=>`<li><span><small>${escape(code || 'ไม่ระบุรหัสตายตัว')} · ${escape(paths.labels[kind])}</small>${code ? `<button type="button" class="flow-link" lang="en" data-act="flow-code" data-value="${escape(code)}">${escape(englishTitle({code,name}))}</button>` : escape(englishTitle({code,name}))}</span><b>${credits}${max!=null?'–'+escape(max):''}</b></li>`).join('')}</ul>`;
     const card=({year,period,term,items,activity})=>{
       const annual=term===null;
       const current=annual ? terms[state.term].year===year : state.term===term;
@@ -1309,7 +1331,10 @@
     if (!row) return;
     const course = selectedSection ? row : withDefaultSchedule(row);
     const fixed = lookup.has(course.id) && !course.slot;
-    const prerequisites = (course.prerequisites || []).filter(code => !getCourses().some(other => other.code === code && other.term < course.term && math.isPassed(other.grade)));
+    const currentCourses = getCourses();
+    const failed = new Set(currentCourses.filter(c=>['F','W','U','V'].includes(c.grade)).map(c=>c.id));
+    const prerequisites = window.StudyTools.missing(window.StudyTools.annotate(course,
+      window.StudyTools.evidence(activeCurriculum(),state.year)),currentCourses,failed,true);
     const groupChoices = Object.entries(groups).filter(([key]) => !isComSci() || fixed || !['required', 'language', 'coop'].includes(key) || key === course.group);
     const existing = Boolean(getCourse(course.id)?.code);
     const openTimes = selectedSection || selectedPage === 'schedule' && existing;
@@ -1327,7 +1352,7 @@
       <div class="actions"><button data-act="add-session" class="button small secondary" type="button">เพิ่มเวลาเรียน</button><button data-act="add-exam" data-value="midterm" class="button small secondary" type="button">เพิ่มสอบกลางภาค</button><button data-act="add-exam" data-value="final" class="button small secondary" type="button">เพิ่มสอบปลายภาค</button></div></div></details>`;
     openDialog(existing ? 'แก้ไขรายวิชา' : 'เพิ่มวิชา', `<form class="editor-form" data-form="course" data-id="${escape(course.id)}" data-default-schedule="${course.hasDefaultSchedule ? 'yes' : 'no'}" data-calendar-edited="${selectedSection ? 'yes' : 'no'}">
       ${identity}${openTimes ? times + details : details + times}
-      ${prerequisites.length ? `<p class="callout warn">ยังไม่มีผลผ่านในเทอมก่อนหน้าสำหรับวิชาที่ต้องเรียนก่อน ${prerequisites.map(escape).join(', ')}</p>` : ''}
+      ${prerequisites.length ? `<p class="callout warn">ตรวจเงื่อนไขรายวิชาในผังอีกครั้ง • ข้อมูลที่ยังขาด ${prerequisites.map(escape).join(', ')}</p>` : ''}
       <div class="editor-footer"><p class="bad helper" id="form-error" role="alert" hidden></p><div class="row">
       ${existing && !course.grade ? '<button data-act="pause-course" class="text-button remove-course" type="button">พักวิชา</button>' : ''}
       <div class="actions editor-save"><button class="button secondary" data-act="close" type="button">ยกเลิก</button><button class="button" type="submit">${existing ? 'บันทึกการแก้ไข' : 'เพิ่มเข้าแผน'}</button></div></div></div></form>`,
@@ -1819,7 +1844,7 @@
     if (!state) return;
     switch (act) {
       case 'flow': tools.graph(id); break;
-      case 'flow-code': tools.graph(getCourses().find(c=>c.code===value)?.id); break;
+      case 'flow-code': tools.graph(getCourses().find(c=>c.code===value)?.id || 'reference-'+value); break;
       case 'sim': tools.simulate(id); break;
       case 'calendar': tools.calendar(); break;
       case 'finder': {
