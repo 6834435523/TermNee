@@ -171,54 +171,59 @@
     const en = document.documentElement.lang === 'en';
     const fontFamily = 'Anuphan, system-ui, -apple-system, sans-serif';
 
-    // Exact app page background (#f6f8fb)
-    ctx.fillStyle = '#f6f8fb';
+    // Pretty soft gradient backdrop (previous beloved wallpaper/share style)
+    const bgGrad = ctx.createLinearGradient(0, 0, w, h);
+    bgGrad.addColorStop(0, '#f4f7fd');
+    bgGrad.addColorStop(0.52, '#edf2fc');
+    bgGrad.addColorStop(1, '#f4f2fc');
+    ctx.fillStyle = bgGrad;
     ctx.fillRect(0, 0, w, h);
 
-    const padX = isPortrait ? 52 : 56;
-    const topY = isPortrait ? 78 : 42;
+    // Soft pastel glow accents
+    const glow1 = ctx.createRadialGradient(w * 0.14, h * 0.08, 0, w * 0.14, h * 0.08, Math.max(w, h) * 0.45);
+    glow1.addColorStop(0, 'rgba(130, 165, 240, 0.16)');
+    glow1.addColorStop(1, 'rgba(130, 165, 240, 0)');
+    ctx.fillStyle = glow1;
+    ctx.fillRect(0, 0, w, h);
 
-    // Outer white schedule-card matching Term Nee website
-    const outerX = padX;
-    const outerY = topY;
-    const outerW = w - padX * 2;
-    const outerH = h - topY - (isPortrait ? 72 : 42);
+    const glow2 = ctx.createRadialGradient(w * 0.88, h * 0.92, 0, w * 0.88, h * 0.92, Math.max(w, h) * 0.45);
+    glow2.addColorStop(0, 'rgba(170, 145, 235, 0.14)');
+    glow2.addColorStop(1, 'rgba(170, 145, 235, 0)');
+    ctx.fillStyle = glow2;
+    ctx.fillRect(0, 0, w, h);
 
-    ctx.save();
-    ctx.shadowColor = 'rgba(23, 34, 58, 0.05)';
-    ctx.shadowBlur = 22;
-    ctx.shadowOffsetY = 6;
-    roundRect(ctx, outerX, outerY, outerW, outerH, 22);
-    ctx.fillStyle = '#ffffff';
-    ctx.fill();
-    ctx.restore();
-
-    roundRect(ctx, outerX, outerY, outerW, outerH, 22);
-    ctx.strokeStyle = '#dde4ef';
-    ctx.lineWidth = 1.5;
+    // Subtle aesthetic background grid lines
+    const gridStep = isPortrait ? 48 : 44;
+    ctx.strokeStyle = 'rgba(105, 128, 175, 0.065)';
+    ctx.lineWidth = 1;
+    ctx.beginPath();
+    for (let x = gridStep; x < w; x += gridStep) {
+      ctx.moveTo(x, 0);
+      ctx.lineTo(x, h);
+    }
+    for (let y = gridStep; y < h; y += gridStep) {
+      ctx.moveTo(0, y);
+      ctx.lineTo(w, y);
+    }
     ctx.stroke();
 
-    // Card header (matches .schedule-card heading on web)
-    const innerPad = isPortrait ? 38 : 40;
-    const headerY = outerY + (isPortrait ? 44 : 30);
+    const padX = isPortrait ? 52 : 60;
+    const brandY = isPortrait ? 90 : 48;
 
+    // Header outside the card (brand mark + Term Nee, title, subtitle)
+    drawBrandMark(ctx, padX, brandY, isPortrait ? 36 : 30);
     ctx.fillStyle = '#17223a';
-    ctx.font = `700 ${isPortrait ? 38 : 28}px ${fontFamily}`;
     ctx.textAlign = 'left';
-    ctx.fillText(meta.title, outerX + innerPad, headerY + (isPortrait ? 30 : 22));
+    ctx.font = `700 ${isPortrait ? 28 : 23}px ${fontFamily}`;
+    ctx.fillText('Term Nee', padX + (isPortrait ? 46 : 38), brandY + (isPortrait ? 28 : 23));
 
-    ctx.fillStyle = '#52607a';
-    ctx.font = `500 ${isPortrait ? 22 : 16}px ${fontFamily}`;
-    ctx.fillText(meta.subtitle, outerX + innerPad, headerY + (isPortrait ? 64 : 46));
-
-    // Brand mark + "Term Nee" cleanly on top-right of card
-    const brandW = isPortrait ? 185 : 148;
-    const brandX = outerX + outerW - innerPad - brandW;
-    const brandY = headerY + (isPortrait ? 2 : 0);
-    drawBrandMark(ctx, brandX, brandY, isPortrait ? 34 : 28);
     ctx.fillStyle = '#17223a';
-    ctx.font = `700 ${isPortrait ? 26 : 21}px ${fontFamily}`;
-    ctx.fillText('Term Nee', brandX + (isPortrait ? 44 : 36), brandY + (isPortrait ? 26 : 21));
+    ctx.font = `700 ${isPortrait ? 44 : 34}px ${fontFamily}`;
+    ctx.fillText(meta.title, padX, brandY + (isPortrait ? 86 : 66));
+
+    ctx.fillStyle = '#5f6f8a';
+    ctx.font = `500 ${isPortrait ? 22 : 17}px ${fontFamily}`;
+    ctx.fillText(meta.subtitle, padX, brandY + (isPortrait ? 122 : 93));
 
     // Collect entries
     const entries = items.flatMap((course, idx) =>
@@ -232,41 +237,51 @@
     const endHour = Math.max(18, ...entries.map(e => Math.ceil(toMin(e.end) / 60)));
     const hours = Math.max(1, endHour - startHour);
 
-    // Exact .agenda-scroll container inside the white card
-    const gridCardX = outerX + innerPad;
-    const gridCardY = headerY + (isPortrait ? 92 : 68);
-    const gridCardW = outerW - innerPad * 2;
-    const footerH = isPortrait ? 58 : 40;
-    const gridCardH = outerY + outerH - gridCardY - footerH;
+    // Floating white card containing the exact web .agenda timetable
+    const cardX = padX;
+    const cardY = brandY + (isPortrait ? 156 : 118);
+    const cardW = w - padX * 2;
+    const footerH = isPortrait ? 92 : 66;
+    const cardH = h - cardY - footerH;
+    const cardR = isPortrait ? 24 : 20;
 
     ctx.save();
-    roundRect(ctx, gridCardX, gridCardY, gridCardW, gridCardH, 16);
+    ctx.shadowColor = 'rgba(23, 34, 58, 0.08)';
+    ctx.shadowBlur = 32;
+    ctx.shadowOffsetY = 12;
+    roundRect(ctx, cardX, cardY, cardW, cardH, cardR);
+    ctx.fillStyle = '#ffffff';
+    ctx.fill();
+    ctx.restore();
+
+    ctx.save();
+    roundRect(ctx, cardX, cardY, cardW, cardH, cardR);
     ctx.fillStyle = '#ffffff';
     ctx.fill();
     ctx.clip();
 
     if (isPortrait) {
-      // Portrait 9:16 wallpaper: Days as columns, Hours as rows — same exact #fbfafb & #efeced web palette
+      // Portrait 9:16 wallpaper: Days as columns, Hours as rows — exact web .agenda palette
       const axisW = 90;
-      const headH = 60;
-      const gx = gridCardX + axisW;
-      const gy = gridCardY + headH;
-      const gw = gridCardW - axisW;
-      const gh = gridCardH - headH;
+      const headH = 62;
+      const gx = cardX + axisW;
+      const gy = cardY + headH;
+      const gw = cardW - axisW;
+      const gh = cardH - headH;
       const colW = gw / dayCount;
       const rowH = gh / hours;
 
-      // Header bar & time axis background (#fbfafb)
+      // Exact #fbfafb header bar & left time axis
       ctx.fillStyle = '#fbfafb';
-      ctx.fillRect(gridCardX, gridCardY, gridCardW, headH);
-      ctx.fillRect(gridCardX, gy, axisW, gh);
+      ctx.fillRect(cardX, cardY, cardW, headH);
+      ctx.fillRect(cardX, gy, axisW, gh);
 
       // Day headers
       ctx.font = `650 22px ${fontFamily}`;
       ctx.textAlign = 'center';
       ctx.fillStyle = '#52607a';
       for (let d = 0; d < dayCount; d++) {
-        ctx.fillText(dayNames[d], gx + d * colW + colW / 2, gridCardY + 38);
+        ctx.fillText(dayNames[d], gx + d * colW + colW / 2, cardY + 39);
       }
 
       // Vertical dividers (#efeced)
@@ -274,7 +289,7 @@
       ctx.lineWidth = 1.25;
       for (let d = 0; d <= dayCount; d++) {
         const x = gx + d * colW;
-        ctx.beginPath(); ctx.moveTo(x, gridCardY); ctx.lineTo(x, gy + gh); ctx.stroke();
+        ctx.beginPath(); ctx.moveTo(x, cardY); ctx.lineTo(x, gy + gh); ctx.stroke();
       }
 
       // Horizontal hour dividers & time labels
@@ -282,7 +297,7 @@
       ctx.font = `600 18px ${fontFamily}`;
       for (let i = 0; i <= hours; i++) {
         const y = gy + i * rowH;
-        ctx.beginPath(); ctx.moveTo(gridCardX, y); ctx.lineTo(gridCardX + gridCardW, y); ctx.stroke();
+        ctx.beginPath(); ctx.moveTo(cardX, y); ctx.lineTo(cardX + cardW, y); ctx.stroke();
         if (i < hours) {
           ctx.fillStyle = '#52607a';
           ctx.fillText(`${String(startHour + i).padStart(2, '0')}:00`, gx - 14, y + 26);
@@ -300,52 +315,52 @@
         drawEventBlock(ctx, bx, by, bw, bh, e, opts, fontFamily, true);
       }
     } else {
-      // Landscape 16:9: 1:1 mirror of Term Nee web .agenda timetable
-      const axisW = 136;
-      const headH = 54;
-      const gx = gridCardX + axisW;
-      const gy = gridCardY + headH;
-      const gw = gridCardW - axisW;
-      const gh = gridCardH - headH;
+      // Landscape 16:9: exact web .agenda grid inside the floating card
+      const axisW = 142;
+      const headH = 56;
+      const gx = cardX + axisW;
+      const gy = cardY + headH;
+      const gw = cardW - axisW;
+      const gh = cardH - headH;
       const colW = gw / hours;
       const rowH = gh / dayCount;
 
       // Exact #fbfafb header and left day column
       ctx.fillStyle = '#fbfafb';
-      ctx.fillRect(gridCardX, gridCardY, gridCardW, headH);
-      ctx.fillRect(gridCardX, gy, axisW, gh);
+      ctx.fillRect(cardX, cardY, cardW, headH);
+      ctx.fillRect(cardX, gy, axisW, gh);
 
       // Corner label ("วัน / เวลา" / "Day / Time")
       ctx.fillStyle = '#52607a';
       ctx.font = `650 16px ${fontFamily}`;
       ctx.textAlign = 'left';
-      ctx.fillText(tr('วัน / เวลา', 'Day / Time'), gridCardX + 18, gridCardY + 33);
+      ctx.fillText(tr('วัน / เวลา', 'Day / Time'), cardX + 20, cardY + 34);
 
       // Vertical hour lines & labels (#efeced)
       ctx.strokeStyle = '#efeced';
       ctx.lineWidth = 1.25;
       for (let i = 0; i <= hours; i++) {
         const x = gx + i * colW;
-        ctx.beginPath(); ctx.moveTo(x, gridCardY); ctx.lineTo(x, gy + gh); ctx.stroke();
+        ctx.beginPath(); ctx.moveTo(x, cardY); ctx.lineTo(x, gy + gh); ctx.stroke();
         if (i < hours) {
           ctx.fillStyle = '#52607a';
           ctx.font = `500 15px ${fontFamily}`;
-          ctx.fillText(`${String(startHour + i).padStart(2, '0')}:00`, x + 10, gridCardY + 33);
+          ctx.fillText(`${String(startHour + i).padStart(2, '0')}:00`, x + 10, cardY + 34);
         }
       }
 
       // Horizontal day lines & labels (#efeced)
       for (let d = 0; d <= dayCount; d++) {
         const y = gy + d * rowH;
-        ctx.beginPath(); ctx.moveTo(gridCardX, y); ctx.lineTo(gridCardX + gridCardW, y); ctx.stroke();
+        ctx.beginPath(); ctx.moveTo(cardX, y); ctx.lineTo(cardX + cardW, y); ctx.stroke();
         if (d < dayCount) {
           ctx.fillStyle = '#17223a';
           ctx.font = `650 18px ${fontFamily}`;
-          ctx.fillText(dayNames[d], gridCardX + 18, y + rowH / 2 + 6);
+          ctx.fillText(dayNames[d], cardX + 20, y + rowH / 2 + 6);
         }
       }
 
-      // Draw event blocks matching .agenda-event exactly
+      // Event blocks matching .agenda-event exactly
       for (const e of entries) {
         if (e.day >= dayCount) continue;
         const sMin = toMin(e.start) - startHour * 60;
@@ -360,20 +375,20 @@
 
     ctx.restore();
 
-    // Outer border of .agenda-scroll
-    roundRect(ctx, gridCardX, gridCardY, gridCardW, gridCardH, 16);
-    ctx.strokeStyle = '#dde4ef';
+    // Crisp outer border of floating card
+    roundRect(ctx, cardX, cardY, cardW, cardH, cardR);
+    ctx.strokeStyle = '#e0e6f0';
     ctx.lineWidth = 1.5;
     ctx.stroke();
 
-    // Footer inside card
-    const footY = outerY + outerH - (isPortrait ? 24 : 15);
-    ctx.fillStyle = '#6c7b95';
-    ctx.font = `500 ${isPortrait ? 18 : 14}px ${fontFamily}`;
+    // Footer outside the card
+    const footY = h - (isPortrait ? 44 : 28);
+    ctx.fillStyle = '#6b7a94';
+    ctx.font = `500 ${isPortrait ? 20 : 15}px ${fontFamily}`;
     ctx.textAlign = 'left';
-    ctx.fillText(tr(`ทั้งหมด ${items.length} วิชา`, `${items.length} courses`), outerX + innerPad, footY);
+    ctx.fillText(tr(`ทั้งหมด ${items.length} วิชา`, `${items.length} courses`), padX, footY);
     ctx.textAlign = 'right';
-    ctx.fillText('termnee.cu-planner.workers.dev', outerX + outerW - innerPad, footY);
+    ctx.fillText('termnee.cu-planner.workers.dev', w - padX, footY);
   }
 
   function open({ dialog, openDialog, items, title, subtitle }) {
