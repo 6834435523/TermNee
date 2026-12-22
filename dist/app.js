@@ -9,6 +9,8 @@
   const terms = Array.from({ length: 24 }, (_, id) => ({ id, year: Math.floor(id / 3) + 1, name: ['1', '2', 'Summer'][id % 3] }));
   const templates = window.ScheduleTemplates;
   const math = window.PlannerMath;
+  const courseTitles = window.CourseTitles;
+  const englishTitle = course => courseTitles ? courseTitles.title(course) : (course.name || (course.code ? `Course ${course.code}` : ''));
   const requirements = Object.fromEntries(Object.entries(groups).map(([key, group]) => [key, group.credits]));
   const degreeCredits = Object.values(requirements).reduce((sum, value) => sum + value, 0);
   const uncappedRequirements = Object.fromEntries(Object.keys(groups).map(key => [key, Number.MAX_SAFE_INTEGER]));
@@ -320,6 +322,7 @@
       if (row.code && (lookup.has(course.id) && !course.slot || !row.name || row.name === 'Course '+row.code)) {
         row.name = courseNames.get(row.code) || (isEnglishName(row.englishName) ? row.englishName : `Course ${row.code}`);
       }
+      row.name = englishTitle(row);
       return row;
     }).sort((a, b) => a.term - b.term);
   }
@@ -1013,7 +1016,7 @@
   function fullPath() {
     const a=activeCurriculum();
     if (!a) return `<section class="card stack path"><h2>แผนตลอดหลักสูตร</h2><p>ยังไม่มีผังที่ยืนยันสำหรับแผนนี้ รายวิชาด้านล่างเป็นข้อมูลส่วนตัว</p><button class="text-button" data-act="settings">ตรวจรุ่นและแผนย่อย</button></section>`;
-    const list=items=>`<ul>${items.map(([code,name,credits,kind,max])=>`<li><span><small>${escape(code || 'ไม่ระบุรหัสตายตัว')} · ${escape(paths.labels[kind])}</small>${escape(name)}</span><b>${credits}${max!=null?'–'+escape(max):''}</b></li>`).join('')}</ul>`;
+    const list=items=>`<ul>${items.map(([code,name,credits,kind,max])=>`<li><span><small>${escape(code || 'ไม่ระบุรหัสตายตัว')} · ${escape(paths.labels[kind])}</small>${escape(englishTitle({code,name}))}</span><b>${credits}${max!=null?'–'+escape(max):''}</b></li>`).join('')}</ul>`;
     const card=({year,period,term,items,activity})=>{
       const annual=term===null;
       const current=annual ? terms[state.term].year===year : state.term===term;
@@ -1031,7 +1034,7 @@
       return `<section class="path-year-section" data-path-year="${y}">
         <div class="path-year-head"><div class="path-year-title"><span class="path-year-badge">ปี ${y}</span><h3>ชั้นปีที่ ${y}</h3></div><span class="path-year-meta">${yBlocks.length} ภาคการศึกษา · ${yLow}${yLow===yHigh?'':'–'+yHigh} หน่วยกิต</span></div>
         <div class="path-year-grid">${yBlocks.map(card).join('')}</div>
-        ${shared ? '<p class="helper">รวมในยอดชั้นปีครั้งเดียว · '+escape(a.unplaced[0][1])+'</p>' : ''}
+        ${shared ? '<p class="helper">รวมในยอดชั้นปีครั้งเดียว · '+escape(englishTitle({code:a.unplaced[0][0],name:a.unplaced[0][1]}))+'</p>' : ''}
       </section>`;
     }).join('');
     return `<section class="card stack path"><header><h2>แผนตลอดหลักสูตร · ${a.revision}</h2><strong>${escape(a.track)}</strong></header>
@@ -1419,7 +1422,7 @@
     if (params.get('kind') !== 'gened' || sectionDraft) return '';
     const entries = window.GenEd.matches(params.get('program'), params.get('q')).filter(([code]) => !codes.has(code));
     if (!entries.length) return '';
-    const list = entries.map(([code, name]) => `<button type="button" class="text-button" data-act="registry-code" data-value="${code}">${code} · ${escape(name)}</button>`);
+    const list = entries.map(([code, name]) => `<button type="button" class="text-button" data-act="registry-code" data-value="${code}">${code} · ${escape(englishTitle({code,name}))}</button>`);
     return `<details class="registry-list" ${params.get('q') ? 'open' : ''}><summary>ค้นต่อจากรายชื่อจุฬาฯ · ${entries.length}</summary>
       <p class="helper">อ้างอิงทะเบียนเทอมปลาย 2568 และ CU Neuron กดรหัสเพื่อตรวจวิชาที่เปิดจริงในเทอมที่เลือก</p>
       <div class="stack">${list.join('')}</div></details>`;
@@ -1469,7 +1472,7 @@
       else results.querySelector('.catalog-footer')?.remove();
       const rows = catalogMatches.slice(start).map((course, i) => {
         const index = i + start;
-        return `<div class="row"><div><strong>${escape(course.name)}</strong><p class="helper">${escape(course.code)} · ${unit(course.credits)} credits</p>${genEdEvidence(course)}</div><button class="button small secondary" data-act="choose-catalog" data-value="${index}" data-id="${escape(form.dataset.id)}" type="button">เลือก</button></div>`;
+        return `<div class="row"><div><strong lang="en">${escape(englishTitle(course))}</strong><p class="helper">${escape(course.code)} · ${unit(course.credits)} credits</p>${genEdEvidence(course)}</div><button class="button small secondary" data-act="choose-catalog" data-value="${index}" data-id="${escape(form.dataset.id)}" type="button">เลือก</button></div>`;
       }).join('');
       const empty = catalogMatches.length || next ? '' : '<p class="helper">ไม่พบวิชาในเทอมนี้ ลองค้นด้วยรหัสวิชาหรือเปลี่ยนเทอม</p>';
       const loadMore = next && !sectionDraft ? '<button class="button secondary" type="button" data-act="catalog-more">ดูวิชาเพิ่มเติม</button>' : '';
@@ -1523,7 +1526,7 @@
     const verified = entry.gened || window.GenEd.sectionConfirmed(entry.proof, section?.number);
     const requested = slot?.group || catalogGroup;
     const group = current?.group || requested || (verified ? 'gened' : 'free');
-    editDialog({ ...current, id: current?.id || slot?.id || '', slot: slot?.slot, status: current?.status || 'planned', code: entry.code, name: courseNames.get(entry.code) || entry.englishName || current?.name || entry.name, credits: current?.credits ?? entry.credits, group, term: state.term, section: section?.number || current?.section || '', sessions: section?.sessions || current?.sessions || [], exams: entry.exams?.length ? entry.exams : current?.exams || [] }, Boolean(section));
+    editDialog({ ...current, id: current?.id || slot?.id || '', slot: slot?.slot, status: current?.status || 'planned', code: entry.code, name: englishTitle({ code: entry.code, name: courseNames.get(entry.code) || entry.englishName || current?.name || entry.name, englishName: entry.englishName }), credits: current?.credits ?? entry.credits, group, term: state.term, section: section?.number || current?.section || '', sessions: section?.sessions || current?.sessions || [], exams: entry.exams?.length ? entry.exams : current?.exams || [] }, Boolean(section));
     if (!verified && entry.proof && !current) {
       const groupField = dialog.querySelector('select[name="group"]');
       groupField?.insertAdjacentHTML('afterend',
