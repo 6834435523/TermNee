@@ -201,3 +201,74 @@ test('Food Technology applies the shared elective minimum only once',()=>{
     assert.equal(sum(a.terms.flat().filter(r=>['gened','special','language'].includes(r[3]))),30);
   }
 });
+
+require('./dist/prerequisite-data.js');
+const links = require('./dist/study-tools.js');
+test('every published condition has a matching study path, source and valid course codes',()=>{
+  const seen = new Set();
+  for (const doc of PrerequisiteSources) {
+    assert.ok(doc.scopes.length && Object.keys(doc.rules).length);
+    assert.equal(new URL(doc.source).protocol,'https:');
+    for (const [id,key,rid] of doc.scopes) {
+      const path = byId.get(id);
+      assert.deepEqual([path.key,path.rid],[key,rid]);
+      assert.ok(!seen.has(id));
+      seen.add(id);
+      const year = path.from || path.intakes[0] || path.revision;
+      assert.equal(links.evidence(path,year),doc);
+      assert.equal(links.evidence({...path,rid:'different'},year),undefined);
+      assert.equal(links.evidence(path,path.revision-1),undefined);
+    }
+    for(const [target,rule] of Object.entries(doc.rules)){
+      assert.match(target,/^\d{7}$/);
+      assert.ok(doc.source.endsWith('.html') || Number.isInteger(rule.page) && rule.page>0);
+      for (const [key,list] of Object.entries(rule)) {
+        if (key==='page'||key==='consent') continue;
+        assert.ok(['pre','co','concurrent','review','any'].includes(key));
+        assert.ok(list.length && !list.includes(target));
+        for (const code of list) assert.match(code,/^\d{7}$/);
+      }
+    }
+  }
+  for (const path of tracks) {
+    const rows = links.graphRows([],path,links.evidence(path,path.intakes[0]||path.revision),r=>r.name);
+    const codes = new Set(path.blocks.flatMap(b=>b.items.map(item=>item[0])).filter(Boolean));
+    assert.equal(rows.length,codes.size);
+    assert.ok(rows.every(c=>c.reference && codes.has(c.code)));
+  }
+});
+test('different cohorts of the same economics revision do not share requirements',()=>{
+  const old = byId.get('tf6f43f37f5'), newer = byId.get('t47f8506bed');
+  assert.equal(old.rid,newer.rid);
+  assert.equal(links.evidence(old,2566),undefined);
+  assert.equal(links.evidence(newer,2565),undefined);
+  assert.equal(links.evidence(old,2565).rules['2945113'],undefined);
+  assert.deepEqual(links.evidence(newer,2566).rules['2945113'],{page:23,pre:['2945112']});
+  assert.equal(links.evidence(byId.get('t3634256610'),2568),undefined);
+});
+test('new CS links override stale prerequisites without editing the saved course',()=>{
+  const doc = links.evidence(byId.get('coop'),2568);
+  const saved = {code:'2301275',prerequisites:['2301265','2301274']};
+  assert.deepEqual(links.annotate(saved,doc).prerequisites,['2301173']);
+  assert.deepEqual(links.annotate(saved,undefined).prerequisites,[]);
+  assert.deepEqual(saved.prerequisites,['2301265','2301274']);
+  assert.deepEqual(doc.rules['2301371'].pre,['2301274','2301265']);
+  assert.deepEqual(doc.rules['2301498'].pre,['2300398']);
+  assert.deepEqual(doc.rules['2301234'].co,['2301220']);
+  assert.equal(links.evidence(byId.get('coop'),2565),undefined);
+});
+test('What If distinguishes co-requisites, simultaneous registration, alternatives and permission',()=>{
+  const pair = (code,term,id=code)=>({code,term,id,credits:3});
+  const a=pair('a',0), b=pair('b',0), c=pair('c',1);
+  const gaps=(rule,rows)=>links.missing({...c,rule},rows,new Set());
+  assert.deepEqual(gaps({co:['a']},[a]),[]);
+  assert.deepEqual(gaps({concurrent:['a']},[a]),['a (CONCUR)']);
+  assert.deepEqual(gaps({concurrent:['a']},[pair('a',1)]),[]);
+  assert.deepEqual(gaps({any:['a','b']},[b]),[]);
+  assert.deepEqual(gaps({any:['a','b']},[pair('b',1)]),['a / b']);
+  assert.deepEqual(gaps({review:['a','b']},[]),[]);
+  const rows=[a,{...b,rule:{co:['a']}},{...c,prerequisites:['b']}];
+  assert.deepEqual(links.simulate(rows,'a','move',1).affected.map(r=>r.code),['b','c']);
+  assert.deepEqual(links.related(rows,'a',true).paired,[rows[1]]);
+  assert.equal(a.term,0);
+});
