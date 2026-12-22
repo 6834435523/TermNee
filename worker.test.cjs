@@ -6,6 +6,26 @@ const { test } = require('node:test');
 const { runInNewContext } = require('node:vm');
 const { worker } = require('./build.cjs');
 
+test('Gen Ed evidence is scoped to source, term, program and section', () => {
+  const window = {};
+  runInNewContext(readFileSync(__dirname + '/dist/gened.js', 'utf8'), { window });
+  const { evidence, matches, sectionConfirmed } = window.GenEd;
+  for (const query of ['2604365', 'Fin plan life', 'Financial Planning for Life']) {
+    assert.equal(matches('S', query)[0][0], '2604365');
+  }
+  const proof = evidence('2604365', 'S', 2568, 2);
+  assert.match(proof.courseSource, /cuneuron\.chula\.ac\.th/);
+  assert.match(proof.source, /reg\.chula\.ac\.th/);
+  assert.ok(sectionConfirmed(proof, '71'));
+  assert.ok(!sectionConfirmed(proof, '1'));
+  for (const other of [['S',2568,1], ['S',2569,2], ['I',2568,2], ['T',2568,2]]) {
+    assert.ok(!sectionConfirmed(evidence('2604365', ...other), '71'));
+  }
+  assert.equal(evidence('0000000', 'S', 2568, 2), null);
+  assert.equal(matches('S', '').length, 144);
+  assert.equal(matches('I', '').filter(([code]) => evidence(code,'I',2568,2).source).length, 55);
+});
+
 test('public GPA preview recalculates with a sample grade and opens the requested panel', () => {
   const projected = {};
   const required = {};
@@ -90,6 +110,14 @@ test('Google login, private plans, backup validation and catalog limits', async 
     const variables = JSON.parse(resource.searchParams.get('variables'));
     assert.deepEqual(Object.keys(variables), ['filter', 'courseGroup']);
     catalogPrograms.push(variables.courseGroup.studyProgram);
+    const { offset, limit, genEdTypes } = variables.filter;
+    if (genEdTypes) {
+      assert.deepEqual(genEdTypes, ['SO', 'HU', 'SC', 'IN']);
+      assert.equal(limit, 19);
+      return Response.json({ data: { search: Array.from({length: Math.min(limit, 20 - offset)}, (_, i) => ({
+        courseNo: String(2000000 + offset + i), courseNameEn: 'Sample', credit: 3, genEdType: 'HU',
+      })) } });
+    }
     return Response.json({ data: { search: [] } });
   };
 
@@ -120,7 +148,7 @@ test('Google login, private plans, backup validation and catalog limits', async 
     assert.match(publicIntro, /id="demo-schedule"[\s\S]*id="demo-plan"[\s\S]*id="demo-grades"/);
     assert.doesNotMatch(publicIntro, /id="sync-status"|src="(?:app|plan-data)\.js"/);
     const landingScripts = [...publicIntro.matchAll(/<script>([\s\S]*?)<\/script>/g)];
-    assert.equal(landingScripts.length, 2);
+    assert.equal(landingScripts.length, 3);
     const landingCsp = home.headers.get('content-security-policy');
     for (const [, script] of landingScripts) {
       assert.ok(landingCsp.includes(`'sha256-${createHash('sha256').update(script.replace(/\r\n?/g, '\n')).digest('base64')}'`));
@@ -191,6 +219,18 @@ test('Google login, private plans, backup validation and catalog limits', async 
     const query = program => `/api/courses?q=2301286&year=2569&term=1&kind=all&program=${program}`;
     for (const program of ['S', 'T', 'I']) assert.equal((await request(query(program), { headers: { cookie: first } })).status, 200);
     assert.deepEqual(catalogPrograms, ['S', 'T', 'I']);
+    const gened = offset => request('/api/courses?q=&year=2568&term=1&kind=gened&program=S&offset=' + offset, { headers: { cookie:first } });
+    const start = await gened(0);
+    assert.equal(start.headers.get('x-next-offset'), '18');
+    const firstPage = await start.json();
+    assert.equal(firstPage.length, 18);
+    assert.ok(firstPage.every(c => c.gened));
+    const end = await gened(18);
+    assert.equal(end.headers.get('x-next-offset'), null);
+    assert.deepEqual((await end.json()).map(c => c.code), ['2000018','2000019']);
+    assert.deepEqual(await (await gened(0)).json(), firstPage);
+    assert.equal((await gened('-1')).status, 400);
+    assert.equal((await gened('1')).status, 400);
     const minute = Math.floor(Date.now() / 60000);
     database.prepare('UPDATE catalog_limits SET window_minute = ?, uses = 30 WHERE user_id = ?').run(minute, 'google:first-test-account');
     const limited = await request(query('T'), { headers: { cookie: first } });

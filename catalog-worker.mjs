@@ -4,6 +4,8 @@ const { accountPlans, maxBytes } = globalThis.TermNeePlanData;
 const searchCache = new Map();
 const activeSearches = new Map();
 const searchLimit = 30;
+const catalogPageSize = 18;
+const genEdTypes = ['SO', 'HU', 'SC', 'IN'];
 const privateHeaders = { 'cache-control': 'private, no-store', 'x-content-type-options': 'nosniff', 'referrer-policy': 'no-referrer' };
 const query = `query PlannerCatalog($filter: FilterInput!, $courseGroup: CourseGroupInput!) {
   search(filter: $filter, courseGroup: $courseGroup) {
@@ -50,7 +52,7 @@ function normalize(course) {
     name: name || `Course ${course.courseNo}`,
     englishName: name,
     credits: Number(course.credit),
-    gened: course.genEdType !== 'NO',
+    gened: genEdTypes.includes(course.genEdType),
     exams: ['midterm', 'final'].flatMap(kind => {
       const date = exam(course[kind]);
       return date ? [{ ...date, kind }] : [];
@@ -103,8 +105,13 @@ async function queryCatalog(filter, academicYear, semester, studyProgram) {
   if (!response.ok) throw new Error('Catalog unavailable');
   const payload = await readJson(response, 2_000_000);
   if (!Array.isArray(payload.data?.search)) throw new Error('Invalid catalog response');
-  return payload.data.search.slice(0, 18).filter(course => course && /^\d{7}$/.test(course.courseNo) &&
+  const courses = payload.data.search.slice(0, catalogPageSize).filter(course => course && /^\d{7}$/.test(course.courseNo) &&
     Number.isFinite(Number(course.credit)) && Number(course.credit) >= 0 && Number(course.credit) <= 24).map(normalize);
+  return { courses, more: payload.data.search.length > catalogPageSize };
+}
+
+function catalogResponse(page, offset) {
+  return json(page.courses, 200, page.more ? { 'x-next-offset': String(offset + catalogPageSize) } : {});
 }
 
 async function takeSearchQuota(db, accountId) {
@@ -131,31 +138,34 @@ async function search(url, db, accountId) {
     !['1', '2', '3'].includes(semester) || !['all', 'gened'].includes(kind) || !['S', 'T', 'I'].includes(studyProgram)) {
     return json({ error: 'invalid search' }, 400);
   }
-  const filter = { limit: 18 };
+  const rawOffset = url.searchParams.get('offset') ?? '0';
+  if (!/^\d{1,5}$/.test(rawOffset) || Number(rawOffset) % catalogPageSize) return json({ error: 'invalid offset' }, 400);
+  const offset = Number(rawOffset);
+  const filter = { limit: catalogPageSize + 1, offset };
   if (keyword) filter.keyword = keyword;
-  if (kind === 'gened') filter.genEdTypes = ['SO', 'HU', 'SC', 'IN'];
+  if (kind === 'gened') filter.genEdTypes = genEdTypes;
   try {
     const retryAfter = await takeSearchQuota(db, accountId);
     if (retryAfter) return json({ error: 'rate limit', retryAfter }, 429, { 'retry-after': String(retryAfter) });
   } catch {
     return json({ error: 'search temporarily unavailable' }, 503);
   }
-  const key = JSON.stringify([keyword, academicYear, semester, kind, studyProgram]);
+  const key = JSON.stringify([keyword, academicYear, semester, kind, studyProgram, offset]);
   const cached = searchCache.get(key);
-  if (cached && cached.expires > Date.now()) return json(cached.courses);
+  if (cached && cached.expires > Date.now()) return catalogResponse(cached.page, offset);
   searchCache.delete(key);
   let active = activeSearches.get(key);
   if (!active) {
     if (activeSearches.size >= 16) return json({ error: 'search busy', retryAfter: 5 }, 429, { 'retry-after': '5' });
-    active = queryCatalog(filter, academicYear, semester, studyProgram).then(courses => {
+    active = queryCatalog(filter, academicYear, semester, studyProgram).then(page => {
       if (searchCache.size >= 48) searchCache.delete(searchCache.keys().next().value);
-      searchCache.set(key, { courses, expires: Date.now() + 300000 });
-      return courses;
+      searchCache.set(key, { page, expires: Date.now() + 300000 });
+      return page;
     }).finally(() => activeSearches.delete(key));
     activeSearches.set(key, active);
   }
   try {
-    return json(await active);
+    return catalogResponse(await active, offset);
   } catch {
     return json({ error: 'catalog unavailable' }, 502);
   }

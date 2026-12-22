@@ -108,6 +108,7 @@
     if (!dirty || writeBlocked) return;
     dirty = false;
     const payload = JSON.stringify({ revision: accountState.revision, activePlan, plans: accountState.plans, student: accountState.student });
+    let saved = false;
     const task = (async () => {
       try {
         const result = await fetch('/api/account', { method: 'PUT', cache: 'no-store', headers: {
@@ -122,6 +123,7 @@
         }
         if (!result.ok) throw new Error('save failed');
         accountState.revision = (await result.json()).revision;
+        saved = true;
         syncStatus.textContent = dirty ? 'กำลังบันทึก…' : 'บันทึกแล้ว';
       } catch {
         dirty = true;
@@ -131,7 +133,7 @@
     saving = task;
     await task;
     saving = null;
-    if (dirty && !writeBlocked && syncStatus.textContent === 'กำลังบันทึก…') await flushAccount();
+    if (dirty && !writeBlocked && saved) await flushAccount();
   }
 
   async function loadAccount() {
@@ -331,6 +333,10 @@
   }
 
   async function fetchCatalog(params) {
+    return (await fetchCatalogPage(params)).matches;
+  }
+
+  async function fetchCatalogPage(params) {
     if (location.protocol === 'file:') throw new Error('offline');
     const response = await fetch(`/api/courses?${params}`, { signal: AbortSignal.timeout(9000) });
     if (response.status === 429) {
@@ -340,7 +346,8 @@
     if (!response.ok) throw new Error('catalog unavailable');
     const result = await response.json();
     if (!Array.isArray(result)) throw new Error('unexpected response');
-    return result;
+    const next = response.headers.get('x-next-offset');
+    return { matches: result, next };
   }
 
   function resolveSavedCourseNames() {
@@ -1069,6 +1076,13 @@
     const ready = !!(program || manual);
     const programOptions = programs.filter(item => item.faculty === draft.faculty);
     const fieldOptions = [...new Set(programOptions.map(item => item.name))];
+    function fieldLabel(name) {
+      const plans = programOptions.filter(p => p.name === name)
+        .flatMap(p => p.revisions.flatMap(rev => paths.all(p, rev))).filter(a => a.blocks.length);
+      const status = plans.some(a => paths.canSeed(a, a.from || a.intakes[0]))
+        ? 'เติมวิชาได้เมื่อรุ่นตรง' : plans.length ? 'ดูผังอ้างอิงเท่านั้น' : 'ยังไม่พบผังที่ยืนยันได้';
+      return name + ' · ' + status;
+    }
     const variants = programOptions.filter(item => item.name === draft.field);
     const unitOptions = units => Object.entries(units).map(([id, name]) => option(id, name, draft.faculty)).join('');
     const years = revision?.years || Number(draft.years) || 4;
@@ -1089,7 +1103,7 @@
       mode !== activePlan && (mode === 'comsci' || plan.profile.faculty || Object.keys(plan.records).length));
     openDialog('เลือกคณะและหลักสูตร', `<form class="stack academic-setup" data-form="settings">
       <label>คณะหรือสำนักวิชา<select name="faculty" required>${option('', 'เลือกคณะ', draft.faculty)}<optgroup label="คณะ">${unitOptions(faculties)}</optgroup><optgroup label="หน่วยงานอื่น">${unitOptions(otherUnits)}</optgroup></select></label>
-      ${draft.faculty ? `<label>สาขาวิชา<select name="field" required>${option('', 'เลือกสาขาวิชา', draft.field)}${fieldOptions.map(name => option(name, name, draft.field)).join('')}${option('manual', 'ระบุหลักสูตรของฉัน', draft.field)}</select></label>` : ''}
+      ${draft.faculty ? `<label>สาขาวิชา<select name="field" required>${option('', 'เลือกสาขาวิชา', draft.field)}${fieldOptions.map(name => option(name, fieldLabel(name), draft.field)).join('')}${option('manual', 'ระบุหลักสูตรของฉัน', draft.field)}</select></label>` : ''}
       ${variants.length > 1 ? `<label>หลักสูตร<select name="programKey" required>${option('', 'เลือกหลักสูตร', program?.key)}${variants.map(item => option(item.key, item.degree + (item.system === 'I' ? ' · นานาชาติ' : item.system === 'T' ? ' · ตรีภาค' : ' · ทวิภาค') + (variants.some(other => other !== item && other.degree === item.degree && other.system === item.system) ? ' · ' + item.code + ' · พ.ศ. ' + item.revisions[0].year : ''), program?.key)).join('')}</select></label>` : ''}
       ${ready ? `<div class="fields">
         ${manual ? `<label class="academic-wide">ชื่อหลักสูตร<input name="program" required maxlength="120" value="${escape(draft.program)}"></label>` : ''}
@@ -1380,34 +1394,95 @@
     catalogGroup = Object.hasOwn(groups, group) ? group : '';
     const slot = getCourse(id);
     const term = sectionDraft ? Number(sectionDraft.form.elements.term.value) : state.term;
+    const preferGenEd = ['special', 'gened'].includes(slot?.group || catalogGroup);
     openDialog(initialQuery ? 'ค้นหาเซกชัน' : 'เพิ่มวิชา', `<form class="stack" id="catalog-form" data-form="catalog" data-id="${escape(id)}" data-term="${term}"><p class="helper">${slot?.slot && !slot.code ? `เลือกวิชาสำหรับ ${escape(slot.name)}` : termLabel(term, true)}</p>
       <label>ชื่อหรือรหัสวิชา<input name="query" minlength="2" maxlength="85" value="${escape(initialQuery)}" ${initialQuery ? 'readonly' : ''} placeholder="เช่น 2301265 หรือ Data Structures"></label>
-      <label>ประเภทวิชา<select name="catalog-group">${option('all', 'ทุกวิชา', slot?.group || catalogGroup)}${option('gened', 'GenEd', initialQuery ? '' : slot?.group || (catalogGroup === 'special' ? 'gened' : catalogGroup))}</select></label>
+      <label>ประเภทวิชา<select name="catalog-group">${option('all', 'ทุกวิชา', slot?.group || catalogGroup)}${option('gened', 'GenEd', !initialQuery && preferGenEd ? 'gened' : 'all')}</select></label>
       <div class="actions"><button class="button" type="submit">ค้นใน CU Get Reg</button>${initialQuery ? `<button class="button secondary" data-act="back-to-course" type="button">กลับไปแก้ไขวิชา</button>` : `<button class="button secondary" data-act="manual" data-id="${escape(id)}" type="button">กรอกวิชาเอง</button>`}</div></form>
       <div id="catalog-results" class="stack" style="margin-top:.8rem" aria-live="polite"><p class="helper">${courseLink('https://cugetreg.com/T/courses', 'เปิดคลังรายวิชา CU Get Reg')}</p></div>`, initialQuery ? '' : '[name="query"]');
     if (initialQuery) searchCatalog(dialog.querySelector('#catalog-form'));
   }
 
+  function genEdEvidence(course) {
+    const proof = course.proof;
+    if (!proof && !course.gened) return '';
+    const facts = [];
+    if (course.gened) facts.push('CU Get Reg · Gen Ed');
+    else facts.push('CU Get Reg ไม่ระบุเป็น Gen Ed');
+    if (proof?.courseSource) facts.push(courseLink(proof.courseSource, 'CU Neuron · Gen Ed'));
+    if (proof?.source) facts.push(courseLink(proof.source, 'ทะเบียนจุฬาฯ · Gen Ed 2/2568') + ' · Sec ' + proof.sections.join(', '));
+    if (proof && !proof.sameTerm && !course.gened) facts.push('ตรวจตอนเรียนของเทอมนี้กับคณะก่อนนับหน่วยกิต');
+    return '<p class="helper gened-sources">' + facts.join('<br>') + '</p>';
+  }
+
+  function registrarList(params, codes) {
+    if (params.get('kind') !== 'gened' || sectionDraft) return '';
+    const entries = window.GenEd.matches(params.get('program'), params.get('q')).filter(([code]) => !codes.has(code));
+    if (!entries.length) return '';
+    const list = entries.map(([code, name]) => `<button type="button" class="text-button" data-act="registry-code" data-value="${code}">${code} · ${escape(name)}</button>`);
+    return `<details class="registry-list" ${params.get('q') ? 'open' : ''}><summary>ค้นต่อจากรายชื่อจุฬาฯ · ${entries.length}</summary>
+      <p class="helper">อ้างอิงทะเบียนเทอมปลาย 2568 และ CU Neuron กดรหัสเพื่อตรวจวิชาที่เปิดจริงในเทอมที่เลือก</p>
+      <div class="stack">${list.join('')}</div></details>`;
+  }
+
   let catalogMatches = [];
 
-  async function searchCatalog(form) {
+  async function searchCatalog(form, append = false) {
     const data = new FormData(form);
     const params = catalogParams(String(data.get('query')).trim(), Number(form.dataset.term), String(data.get('catalog-group')));
     const results = dialog.querySelector('#catalog-results');
+    const key = params.toString();
+    if (form.dataset.search !== key || !form.dataset.next) append = false;
+    if (append) params.set('offset', form.dataset.next);
     if (params.get('q').length < 2 && !(params.get('kind') === 'gened' && !params.get('q'))) {
       results.innerHTML = '<p class="callout warn">พิมพ์อย่างน้อย 2 ตัวอักษร หรือเลือก GenEd เพื่อดูรายวิชา</p>';
       return;
     }
     const button = form.querySelector('[type="submit"]');
-    results.textContent = 'กำลังค้นหารายวิชา…';
+    if (button.disabled) return;
+    if (!append) {
+      catalogMatches = [];
+      results.textContent = 'กำลังค้นหารายวิชา…';
+    }
+    const more = results.querySelector('[data-act="catalog-more"]');
+    if (more) more.disabled = true;
     button.disabled = true;
     try {
-      const matches = await fetchCatalog(params);
+      const genEd = params.get('kind') === 'gened';
+      const lookup = new URLSearchParams(params);
+      // A typed query must include CU Get Reg rows marked NO so the two sources can be compared.
+      if (genEd && params.get('q')) lookup.set('kind', 'all');
+      const { matches, next } = await fetchCatalogPage(lookup);
       if (!dialog.open || !form.isConnected) return;
-      catalogMatches = sectionDraft ? matches.filter(course => course.code === params.get('q')) : matches;
-      results.innerHTML = catalogMatches.length ? catalogMatches.map((course, index) => `<div class="row"><div><strong>${escape(course.name)}</strong><p class="helper">${escape(course.code)} · ${unit(course.credits)} credits${course.gened ? ' · GenEd' : ''}</p></div><button class="button small secondary" data-act="choose-catalog" data-value="${index}" data-id="${escape(form.dataset.id)}" type="button">เลือก</button></div>`).join('') : '<p class="helper">ไม่พบวิชาในเทอมนี้ ลองค้นด้วยรหัสวิชาหรือเปลี่ยนเทอม</p>';
+      const seen = new Set(catalogMatches.map(c => c.code));
+      const start = catalogMatches.length;
+      for (const course of matches) {
+        if (seen.has(course.code) || (sectionDraft && course.code !== params.get('q'))) continue;
+        course.proof = window.GenEd.evidence(course.code, params.get('program'), params.get('year'), params.get('term'));
+        if (genEd && !course.gened && !course.proof) continue;
+        catalogMatches.push(course);
+        seen.add(course.code);
+      }
+      form.dataset.search = key;
+      form.dataset.next = next || '';
+      if (!append) results.replaceChildren();
+      else results.querySelector('.catalog-footer')?.remove();
+      const rows = catalogMatches.slice(start).map((course, i) => {
+        const index = i + start;
+        return `<div class="row"><div><strong>${escape(course.name)}</strong><p class="helper">${escape(course.code)} · ${unit(course.credits)} credits</p>${genEdEvidence(course)}</div><button class="button small secondary" data-act="choose-catalog" data-value="${index}" data-id="${escape(form.dataset.id)}" type="button">เลือก</button></div>`;
+      }).join('');
+      const empty = catalogMatches.length || next ? '' : '<p class="helper">ไม่พบวิชาในเทอมนี้ ลองค้นด้วยรหัสวิชาหรือเปลี่ยนเทอม</p>';
+      const loadMore = next && !sectionDraft ? '<button class="button secondary" type="button" data-act="catalog-more">ดูวิชาเพิ่มเติม</button>' : '';
+      const help = params.get('kind') === 'gened' ? `<p class="helper">เทียบ CU Get Reg กับเอกสารจุฬาฯ ที่มีในแอป ตรวจหมวดและตอนเรียนตามหลักสูตรก่อนบันทึก</p>
+        ${params.get('q') ? '<button type="button" class="text-button" data-act="catalog-all">ค้นคำนี้ในทุกวิชา</button>' : ''}` : '';
+      const registry = registrarList(params, seen);
+      results.insertAdjacentHTML('beforeend', rows + `<div class="catalog-footer stack">${empty}${loadMore}${help}${registry}</div>`);
     } catch (error) {
       if (!dialog.open || !form.isConnected) return;
+      if (append) {
+        notify(error.cause === 'rate limit' ? error.message : 'โหลดรายวิชาเพิ่มเติมไม่สำเร็จ ลองอีกครั้ง');
+        return;
+      }
       if (error.cause === 'rate limit') {
         results.innerHTML = `<p class="callout warn">${escape(error.message)}</p>`;
         return;
@@ -1416,6 +1491,7 @@
       results.innerHTML = `<p class="callout warn">เชื่อมต่อ CU Get Reg ไม่สำเร็จ เปิดคลังรายวิชาหรือกรอกข้อมูลเองได้</p>${courseLink('https://cugetreg.com/T/courses', 'เปิด CU Get Reg')}${local.length ? `<p class="helper">วิชาที่ตรงกับคำค้นในแผนของคุณ</p>${local.map(course => `<button data-act="edit" data-id="${escape(course.id)}" class="text-button" type="button">${escape(course.code)} ${escape(course.name)}</button>`).join('')}` : ''}`;
     } finally {
       button.disabled = false;
+      if (more) more.disabled = false;
     }
   }
 
@@ -1431,7 +1507,7 @@
     const paused = pausedCourses().find(row => row.code === course.code);
     if (!sectionDraft && !existing && paused) { restoreOptions(paused.id); return; }
     const sections = course.sections || [];
-    openDialog('เลือกเซกชัน', `<form class="stack" data-form="section" data-index="${index}" data-id="${escape(id)}"><p><strong>${escape(course.code)} ${escape(course.name)}</strong></p><label>เซกชัน<select name="section">${option('', sectionDraft ? 'คงเซกชันเดิม' : 'เลือกภายหลัง', '')}${sections.map((section, number) => option(number, `${section.number}${section.sessions.length ? ` · ${section.sessions.map(item => `${days[item.day]} ${item.start}–${item.end}`).join(', ')}` : ''}`, '')).join('')}</select></label>${sectionDraft ? '' : `<p class="helper">${slot ? `Add under ${groups[slot.group].name}` : 'ตรวจหมวดวิชาก่อนบันทึก'}</p>`}<div class="actions"><button class="button" type="submit">${sectionDraft ? 'ใช้เซกชันนี้' : 'ใช้วิชานี้'}</button>${sectionDraft ? '<button class="button secondary" data-act="back-to-course" type="button">กลับไปแก้ไขวิชา</button>' : ''}</div></form>`, '[name="section"]');
+    openDialog('เลือกเซกชัน', `<form class="stack" data-form="section" data-index="${index}" data-id="${escape(id)}"><p><strong>${escape(course.code)} ${escape(course.name)}</strong></p>${genEdEvidence(course)}<label>เซกชัน<select name="section">${option('', sectionDraft ? 'คงเซกชันเดิม' : 'เลือกภายหลัง', '')}${sections.map((section, number) => option(number, `${section.number}${window.GenEd.sectionConfirmed(course.proof, section.number) ? ' · Gen Ed (2/2568)' : ''}${section.sessions.length ? ` · ${section.sessions.map(item => `${days[item.day]} ${item.start}–${item.end}`).join(', ')}` : ''}`, '')).join('')}</select></label>${sectionDraft ? '' : `<p class="helper">${slot ? `Add under ${groups[slot.group].name}` : 'ตรวจหมวดวิชาก่อนบันทึก'}</p>`}<div class="actions"><button class="button" type="submit">${sectionDraft ? 'ใช้เซกชันนี้' : 'ใช้วิชานี้'}</button>${sectionDraft ? '<button class="button secondary" data-act="back-to-course" type="button">กลับไปแก้ไขวิชา</button>' : ''}</div></form>`, '[name="section"]');
   }
 
   function applyCatalog(form) {
@@ -1444,7 +1520,16 @@
       restoreSectionDraft(section, entry.exams);
       return;
     }
-    editDialog({ ...current, id: current?.id || slot?.id || '', slot: slot?.slot, status: current?.status || 'planned', code: entry.code, name: courseNames.get(entry.code) || entry.englishName || current?.name || entry.name, credits: current?.credits ?? entry.credits, group: current?.group || slot?.group || catalogGroup || (entry.gened ? 'gened' : 'free'), term: state.term, section: section?.number || current?.section || '', sessions: section?.sessions || current?.sessions || [], exams: entry.exams?.length ? entry.exams : current?.exams || [] }, Boolean(section));
+    const verified = entry.gened || window.GenEd.sectionConfirmed(entry.proof, section?.number);
+    const requested = slot?.group || catalogGroup;
+    const group = current?.group || requested || (verified ? 'gened' : 'free');
+    editDialog({ ...current, id: current?.id || slot?.id || '', slot: slot?.slot, status: current?.status || 'planned', code: entry.code, name: courseNames.get(entry.code) || entry.englishName || current?.name || entry.name, credits: current?.credits ?? entry.credits, group, term: state.term, section: section?.number || current?.section || '', sessions: section?.sessions || current?.sessions || [], exams: entry.exams?.length ? entry.exams : current?.exams || [] }, Boolean(section));
+    if (!verified && entry.proof && !current) {
+      const groupField = dialog.querySelector('select[name="group"]');
+      groupField?.insertAdjacentHTML('afterend',
+        '<div class="wide callout warn"><p>ยังไม่ยืนยันหมวดของตอนเรียนนี้ โปรดตรวจหมวดวิชาก่อนบันทึก</p>' +
+        (group === 'free' ? '<button type="button" class="text-button" data-act="set-gened">เลือกหมวด Gen Ed เอง</button>' : '') + '</div>');
+    }
   }
 
   function restoreSectionDraft(section, exams) {
@@ -1730,6 +1815,28 @@
       case 'back-to-course': restoreSectionDraft(); break;
       case 'edit': editDialog(getCourse(id)); break;
       case 'catalog': catalogDialog(id, '', value); break;
+      case 'set-gened': {
+        const field = button.form.elements.group;
+        field.value = 'gened';
+        refreshSelectLabel(field);
+        button.hidden = true;
+        break;
+      }
+      case 'registry-code': {
+        const form = dialog.querySelector('#catalog-form');
+        form.elements.query.value = value;
+        searchCatalog(form);
+        break;
+      }
+      case 'catalog-more': searchCatalog(dialog.querySelector('#catalog-form'), true); break;
+      case 'catalog-all': {
+        const form = dialog.querySelector('#catalog-form');
+        const group = form.elements['catalog-group'];
+        group.value = 'all';
+        if (selectTriggers.has(group)) refreshSelectLabel(group);
+        searchCatalog(form);
+        break;
+      }
       case 'choose-catalog': chooseCatalog(Number(value), id); break;
       case 'manual': {
         const slot = getCourse(id);
@@ -1768,7 +1875,7 @@
       case 'export': exportData(); break;
       case 'discard-signout':
         event.preventDefault();
-        if (confirm('ออกจากระบบและละทิ้งการแก้ไขที่ยังไม่บันทึกในแท็บนี้ใช่ไหม?')) signOut(true);
+        if (confirm(window.TermNeeLocale.label('ออกจากระบบและละทิ้งการแก้ไขที่ยังไม่บันทึกในแท็บนี้ใช่ไหม?'))) signOut(true);
         break;
       case 'retry-sync': flushAccount(); break;
     }
