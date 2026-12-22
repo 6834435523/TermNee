@@ -442,22 +442,34 @@
     const edge = 10;
     const gap = 6;
     const anchor = gradeAnchor.getBoundingClientRect();
-    const { clientWidth, clientHeight } = document.documentElement;
-    gradePanel.style.maxWidth = `${clientWidth - edge * 2}px`;
+    const vv = window.visualViewport;
+    const viewLeft = vv ? vv.offsetLeft : 0;
+    const viewTop = vv ? vv.offsetTop : 0;
+    const viewWidth = vv ? vv.width : document.documentElement.clientWidth;
+    const viewHeight = vv ? vv.height : document.documentElement.clientHeight;
+    gradePanel.style.maxWidth = `${viewWidth - edge * 2}px`;
+    gradePanel.style.maxHeight = `${Math.min(352, viewHeight - edge * 2)}px`;
     const width = gradePanel.offsetWidth;
     const height = gradePanel.offsetHeight;
-    const left = Math.max(edge, Math.min(anchor.right - width, clientWidth - width - edge));
+    const left = Math.max(viewLeft + edge, Math.min(anchor.right - width, viewLeft + viewWidth - width - edge));
     const below = anchor.bottom + gap;
     const above = anchor.top - height - gap;
-    const top = below + height <= clientHeight - edge || above < edge ? below : above;
+    const top = below + height <= viewTop + viewHeight - edge || above < viewTop + edge ? below : above;
     gradePanel.style.left = `${left}px`;
-    gradePanel.style.top = `${Math.max(edge, Math.min(top, clientHeight - height - edge))}px`;
+    gradePanel.style.top = `${Math.max(viewTop + edge, Math.min(top, viewTop + viewHeight - height - edge))}px`;
   }
+
+  let pickerSelect = null;
+  let pickerInteracting = false;
+  let pickerTimer;
 
   function closeGradePanel(returnFocus = false) {
     if (!gradeAnchor) return;
     const anchor = gradeAnchor;
     gradeAnchor = null;
+    pickerSelect = null;
+    pickerInteracting = false;
+    clearTimeout(pickerTimer);
     gradePanel.remove();
     anchor.setAttribute('aria-expanded', 'false');
     anchor.removeAttribute('aria-controls');
@@ -490,10 +502,12 @@
     anchor.setAttribute('aria-controls', gradePanel.id);
     (anchor.closest('label') || anchor).after(gradePanel);
     positionGradePanel();
-    animate(gradePanel, [{ opacity: .12, boxShadow: '0 2px 5px #1e2b4b12' }, { opacity: 1, boxShadow: '0 .65rem 1.95rem #1e2b4b22' }], 320);
-    const first = gradePanel.querySelector('[aria-pressed="true"]:enabled') || gradePanel.querySelector('button:enabled');
-    first?.focus({ preventScroll: true });
-    if (first && first.offsetTop + first.offsetHeight > gradePanel.clientHeight) gradePanel.scrollTop = first.offsetTop - gradePanel.clientHeight / 2;
+    animate(gradePanel, [{ opacity: .12, boxShadow: '0 2px 5px #1e2b4b12' }, { opacity: 1, boxShadow: '0 .65rem 1.95rem #1e2b4b22' }], 220);
+    if (!matchMedia('(pointer: coarse)').matches) {
+      const first = gradePanel.querySelector('[aria-pressed="true"]:enabled') || gradePanel.querySelector('button:enabled');
+      first?.focus({ preventScroll: true });
+      if (first && first.offsetTop + first.offsetHeight > gradePanel.clientHeight) gradePanel.scrollTop = first.offsetTop - gradePanel.clientHeight / 2;
+    }
   }
 
   function enhanceSelects(container) {
@@ -528,6 +542,8 @@
     if (gradeAnchor === anchor) return closeGradePanel();
     closeGradePanel();
     const select = triggerSelects.get(anchor);
+    if (!select) return;
+    pickerSelect = select;
     const { description } = selectTriggers.get(select);
     const isTerm = select.matches('[data-term-picker], [name="term"]');
     const choices = children => Array.from(children).map(option => {
@@ -973,7 +989,7 @@
     enhanceSelects(dialog);
     if (!dialog.open) {
       dialog.showModal();
-      reveal(dialog, 16, 390, 0);
+      animate(dialog, [{ opacity: 0 }, { opacity: 1 }], 220);
     }
     dialog.scrollTop = 0;
     focusField(dialog.querySelector(initialFocus || '#dialog-title'));
@@ -1769,15 +1785,16 @@
       case 'grade-picker': showGradePanel(button); break;
       case 'open-select': showSelectPanel(button); break;
       case 'choose-select': {
-        const select = triggerSelects.get(gradeAnchor);
+        const select = pickerSelect || triggerSelects.get(gradeAnchor);
         closeGradePanel(true);
-        if (select.value === value) break;
+        if (!select || select.value === value) break;
         select.value = value;
         refreshSelectLabel(select);
         select.dispatchEvent(new Event('change', { bubbles: true }));
         break;
       }
       case 'choose-grade': {
+        if (!gradeAnchor) break;
         const { id: courseId, gradeKind } = gradeAnchor.dataset;
         closeGradePanel(true);
         updateCourseResult(courseId, value, gradeKind === 'forecast');
@@ -1942,7 +1959,23 @@
     if (dismiss) closeDialog();
   });
   dialog.addEventListener('cancel', () => { sectionDraft = null; closeGradePanel(); });
+  gradePanel.addEventListener('pointerdown', () => {
+    pickerInteracting = true;
+    clearTimeout(pickerTimer);
+  });
+  gradePanel.addEventListener('touchstart', () => {
+    pickerInteracting = true;
+    clearTimeout(pickerTimer);
+  }, { passive: true });
+  ['pointerup', 'pointercancel', 'touchend', 'touchcancel'].forEach(type => {
+    document.addEventListener(type, () => {
+      if (!pickerInteracting) return;
+      clearTimeout(pickerTimer);
+      pickerTimer = setTimeout(() => { pickerInteracting = false; }, 350);
+    }, { passive: true });
+  });
   document.addEventListener('focusin', event => {
+    if (pickerInteracting) return;
     if (gradeAnchor && !gradePanel.contains(event.target) && event.target !== gradeAnchor) closeGradePanel();
   });
   document.addEventListener('keydown', event => {
@@ -1957,6 +1990,8 @@
   });
   gradePanel.addEventListener('toggle', positionGradePanel, true);
   window.addEventListener('resize', positionGradePanel);
+  window.visualViewport?.addEventListener('resize', positionGradePanel);
+  window.visualViewport?.addEventListener('scroll', positionGradePanel);
   // Font loading and zoom can change individual tab widths after window.resize.
   if ('ResizeObserver' in window) {
     const navSizes = new ResizeObserver(placeNavIndicator);

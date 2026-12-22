@@ -403,10 +403,11 @@ tbody tr:hover { background: #f6f8fe; }
   position: fixed; z-index: 40;
   width: min(18.5rem, calc(100vw - 20px));
   max-height: calc(100dvh - 24px); overflow-y: auto; overscroll-behavior: contain;
+  -webkit-overflow-scrolling: touch;
+  touch-action: manipulation;
   display: grid; gap: .68rem; padding: .85rem;
   border: 1px solid var(--line-strong); border-radius: 1.05rem;
-  background: rgba(255, 255, 255, .97);
-  backdrop-filter: blur(14px);
+  background: var(--paper);
   box-shadow: var(--shadow-lg);
   color: var(--ink); text-align: left;
 }
@@ -418,6 +419,8 @@ tbody tr:hover { background: #f6f8fe; }
   border: 1px solid var(--line); border-radius: .56rem;
   background: var(--paper-subtle); color: var(--ink);
   font-size: .84rem; font-weight: 650;
+  touch-action: manipulation;
+  -webkit-tap-highlight-color: transparent;
   transition: background .14s var(--ease), border-color .14s var(--ease), color .14s var(--ease);
 }
 .grade-panel button:hover { border-color: var(--accent-light); background: var(--soft); color: var(--accent-dark); }
