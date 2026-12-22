@@ -2282,7 +2282,11 @@
     "2207592 เอกัตศึกษา 2 หรือ วิชาระดับบัณฑิตศึกษา": "2207592 Individual Study 2 or graduate course",
     "2207593 เอกัตศึกษา 3 หรือ วิชาระดับบัณฑิตศึกษา": "2207593 Individual Study 3 or graduate course",
     "2207594 เอกัตศึกษา 4 หรือ วิชาระดับบัณฑิตศึกษา": "2207594 Individual Study 4 or graduate course",
-    "2302592 Individual Study II หรือ 2302599 Undergr Res Pj II": "2302592 Individual Study II or 2302599 Undergr Res Pj II"
+    "2302592 Individual Study II หรือ 2302599 Undergr Res Pj II": "2302592 Individual Study II or 2302599 Undergr Res Pj II",
+    "GenEd · 3–6 หน่วยกิต": "GenEd · 3–6 credits",
+    "ตรวจรายวิชาตลอดปีจากผังทางการ": "Verify full-year courses from the official study plan",
+    "เลือกกลุ่มฝึกปฏิบัติตามแผนคลินิกที่คณะจัด": "Select a clinical rotation group assigned by the faculty",
+    "เลือกรายวิชาของแผน ก ข หรือ ค": "Select courses for Plan A, B, or C"
   };
 
   function title({code, name = '', englishName}) {
