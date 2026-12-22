@@ -1,7 +1,7 @@
 (() => {
   'use strict';
 
-  // Vibrant pastel palette matching the original Term Nee share/wallpaper design
+  // Vibrant pastel palette matching the beloved original Term Nee design
   const PALETTE = [
     { bg: '#eef3ff', border: '#cbd9fa', dot: '#3b67d6', text: '#1d3c85' },
     { bg: '#e8f6f0', border: '#b8e3d1', dot: '#1c8f68', text: '#12543d' },
@@ -45,6 +45,13 @@
 
   function wrapLines(ctx, text, maxWidth, maxLines = 2) {
     const words = String(text || '').split(/\s+/).filter(Boolean);
+    if (!words.length) return [];
+    const full = words.join(' ');
+    if (ctx.measureText(full).width <= maxWidth || maxLines === 1) {
+      return [truncate(ctx, full, maxWidth)];
+    }
+
+    // Standard greedy wrap
     const lines = [];
     let current = '';
     for (const word of words) {
@@ -58,7 +65,19 @@
       }
     }
     if (current && lines.length < maxLines) lines.push(current);
-    if (lines.length === maxLines && words.join(' ') !== lines.join(' ')) {
+
+    // Avoid ugly orphan like "Linear Algebra / I" by balancing the 2-line split
+    if (maxLines === 2 && lines.length === 2 && lines[1].length <= 3 && words.length >= 3) {
+      for (let split = words.length - 2; split >= 1; split--) {
+        const l1 = words.slice(0, split).join(' ');
+        const l2 = words.slice(split).join(' ');
+        if (ctx.measureText(l1).width <= maxWidth && ctx.measureText(l2).width <= maxWidth) {
+          return [l1, l2];
+        }
+      }
+    }
+
+    if (lines.length === maxLines && full !== lines.join(' ')) {
       lines[maxLines - 1] = truncate(ctx, lines[maxLines - 1], maxWidth);
     }
     return lines.map(line => line.replace(/[\s·]+$/, ''));
@@ -89,34 +108,38 @@
   }
 
   function drawEventBlock(ctx, bx, by, bw, bh, e, opts, fontFamily, isPortrait) {
-    const r = isPortrait ? 13 : 11;
+    const r = isPortrait ? 12 : 10;
+    const accentW = isPortrait ? 4.5 : 4;
+
     ctx.save();
     roundRect(ctx, bx, by, bw, bh, r);
     ctx.fillStyle = e.palette.bg;
     ctx.fill();
-    ctx.strokeStyle = e.palette.border;
-    ctx.lineWidth = 1.5;
-    ctx.stroke();
     ctx.clip();
 
-    // Thick rounded left accent pill matching original design
-    const barW = isPortrait ? 5.5 : 5;
-    const barPadY = isPortrait ? 10 : 9;
-    roundRect(ctx, bx, by + barPadY, barW, Math.max(10, bh - barPadY * 2), 3);
+    // Smooth curved left accent border matching CSS border-left on the website
     ctx.fillStyle = e.palette.dot;
-    ctx.fill();
+    ctx.fillRect(bx, by, accentW, bh);
 
-    const padX = isPortrait ? 12 : 12;
-    const innerW = Math.max(10, bw - padX - 8);
+    // Subtle crisp border around the whole rounded block
+    ctx.strokeStyle = e.palette.border;
+    ctx.lineWidth = 1.5;
+    roundRect(ctx, bx + 0.5, by + 0.5, bw - 1, bh - 1, r);
+    ctx.stroke();
+
+    const padL = accentW + (isPortrait ? 10 : 12);
+    const padR = isPortrait ? 8 : 10;
+    const innerW = Math.max(10, bw - padL - padR);
     ctx.fillStyle = e.palette.text;
     ctx.textAlign = 'left';
 
-    const titleSize = isPortrait ? (bw < 130 ? 15 : 17) : (bw < 120 ? 13.5 : 15.5);
+    const titleSize = isPortrait ? (bw < 130 ? 15 : 17) : (bw < 125 ? 14 : 15.5);
     const metaSize = isPortrait ? 12.5 : 13;
     const lineH = titleSize + 4;
+    const metaH = metaSize + 4;
 
     ctx.font = `700 ${titleSize}px ${fontFamily}`;
-    const maxTitleLines = bw < (isPortrait ? 185 : 210) ? 2 : 1;
+    const maxTitleLines = bw < (isPortrait ? 185 : 220) ? 2 : 1;
     const titleLines = wrapLines(ctx, e.course.name, innerW, maxTitleLines);
 
     const timeText = `${e.start}–${e.end}`;
@@ -127,32 +150,32 @@
 
     ctx.font = `500 ${metaSize}px ${fontFamily}`;
     const fullFits = ctx.measureText(fullMeta).width <= innerW;
-    // Prevent "09:00–10:00…" on narrow 1-hour blocks; show room on a 3rd line when space permits
     const metaLine = fullFits ? fullMeta : timeText;
     const extraRoom = !fullFits && opts.showDetails && e.location ? e.location : '';
 
-    const showMeta = bh >= (titleLines.length * lineH + metaSize + 10);
-    const showRoomLine = showMeta && !!extraRoom && bh >= (titleLines.length * lineH + (metaSize + 4) * 2 + 8);
-    const contentH = titleLines.length * lineH + (showMeta ? metaSize + 4 : 0) + (showRoomLine ? metaSize + 2 : 0);
+    const showMeta = bh >= (titleLines.length * lineH + metaH + 8);
+    const showRoomLine = showMeta && !!extraRoom && bh >= (titleLines.length * lineH + metaH * 2 + 8);
+
+    const contentH = titleLines.length * lineH + (showMeta ? metaH : 0) + (showRoomLine ? metaH - 1 : 0);
     let ty = by + (bh - contentH) / 2 + titleSize - 1;
 
     ctx.font = `700 ${titleSize}px ${fontFamily}`;
     for (const line of titleLines) {
-      ctx.fillText(line, bx + padX, ty);
+      ctx.fillText(line, bx + padL, ty);
       ty += lineH;
     }
 
     if (showMeta) {
       ctx.font = `500 ${metaSize}px ${fontFamily}`;
       ctx.globalAlpha = 0.88;
-      ctx.fillText(truncate(ctx, metaLine, innerW), bx + padX, ty + 1);
-      ty += metaSize + 3;
+      ctx.fillText(truncate(ctx, metaLine, innerW), bx + padL, ty + 1);
+      ty += metaH;
     }
 
     if (showRoomLine) {
       ctx.font = `500 ${metaSize - 0.5}px ${fontFamily}`;
       ctx.globalAlpha = 0.8;
-      ctx.fillText(truncate(ctx, extraRoom, innerW), bx + padX, ty);
+      ctx.fillText(truncate(ctx, extraRoom, innerW), bx + padL, ty);
     }
 
     ctx.restore();
@@ -181,7 +204,7 @@
     ctx.fillStyle = bgGrad;
     ctx.fillRect(0, 0, w, h);
 
-    // Soft pastel glow accents
+    // Subtle pastel glow accents
     const glow1 = ctx.createRadialGradient(w * 0.14, h * 0.08, 0, w * 0.14, h * 0.08, Math.max(w, h) * 0.45);
     glow1.addColorStop(0, 'rgba(130, 165, 240, 0.16)');
     glow1.addColorStop(1, 'rgba(130, 165, 240, 0)');
@@ -194,7 +217,7 @@
     ctx.fillStyle = glow2;
     ctx.fillRect(0, 0, w, h);
 
-    // Subtle aesthetic background grid lines
+    // Subtle background grid lines
     const gridStep = isPortrait ? 48 : 44;
     ctx.strokeStyle = 'rgba(105, 128, 175, 0.065)';
     ctx.lineWidth = 1;
@@ -221,22 +244,21 @@
     const endHour = Math.max(18, ...entries.map(e => Math.ceil(toMin(e.end) / 60)));
     const hours = Math.max(1, endHour - startHour);
 
-    // Compact row proportions matching the website's timetable density
+    // Balanced proportions: sleek like the website, fits 1-hour room lines comfortably, well-centered on canvas
     const padX = isPortrait ? 52 : 60;
-    const headerH = isPortrait ? 154 : 114;
-    const footerGap = isPortrait ? 42 : 34;
-    const maxCardH = h - (isPortrait ? 180 : 120) - headerH - footerGap;
-    const headH = isPortrait ? 56 : 46;
+    const headerH = isPortrait ? 156 : 116;
+    const footerGap = isPortrait ? 44 : 38;
+    const maxCardH = h - (isPortrait ? 160 : 120) - headerH - footerGap;
+    const headH = isPortrait ? 58 : 52;
     const targetRowH = isPortrait
-      ? Math.min(120, (maxCardH - headH) / hours)
-      : Math.min(dayCount > 5 ? 68 : 84, (maxCardH - headH) / dayCount);
+      ? Math.min(132, (maxCardH - headH) / hours)
+      : Math.min(dayCount > 5 ? 78 : 102, (maxCardH - headH) / dayCount);
     const cardH = isPortrait
       ? Math.round(headH + hours * targetRowH)
       : Math.round(headH + dayCount * targetRowH);
 
-    // Center the header + card + footer composition vertically on canvas
     const totalBlockH = headerH + cardH + footerGap;
-    const brandY = Math.max(isPortrait ? 72 : 48, Math.round((h - totalBlockH) / 2));
+    const brandY = Math.max(isPortrait ? 72 : 44, Math.round((h - totalBlockH) / 2));
 
     // Header outside the card
     drawBrandMark(ctx, padX, brandY, isPortrait ? 36 : 30);
@@ -253,7 +275,7 @@
     ctx.font = `500 ${isPortrait ? 22 : 17}px ${fontFamily}`;
     ctx.fillText(meta.subtitle, padX, brandY + (isPortrait ? 122 : 93));
 
-    // Floating crisp white rounded card (tightly hugs the compact rows)
+    // Floating crisp white rounded card
     const cardX = padX;
     const cardY = brandY + headerH;
     const cardW = w - padX * 2;
@@ -275,7 +297,6 @@
     ctx.clip();
 
     if (isPortrait) {
-      // Portrait 9:16 wallpaper: Days as columns, Hours as rows — clean all-white grid
       const axisW = 90;
       const gx = cardX + axisW;
       const gy = cardY + headH;
@@ -289,11 +310,11 @@
       ctx.textAlign = 'center';
       ctx.fillStyle = '#52607a';
       for (let d = 0; d < dayCount; d++) {
-        ctx.fillText(dayNames[d], gx + d * colW + colW / 2, cardY + 36);
+        ctx.fillText(dayNames[d], gx + d * colW + colW / 2, cardY + 37);
       }
 
       // Vertical dividers
-      ctx.strokeStyle = '#e8edf5';
+      ctx.strokeStyle = '#e6eaf2';
       ctx.lineWidth = 1.25;
       for (let d = 0; d <= dayCount; d++) {
         const x = gx + d * colW;
@@ -319,12 +340,11 @@
         const bx = gx + e.day * colW + 4;
         const by = gy + (sMin / 60) * rowH + 4;
         const bw = colW - 8;
-        const bh = Math.max(32, ((eMin - sMin) / 60) * rowH - 8);
+        const bh = Math.max(36, ((eMin - sMin) / 60) * rowH - 8);
         drawEventBlock(ctx, bx, by, bw, bh, e, opts, fontFamily, true);
       }
     } else {
-      // Landscape 16:9: exact original clean white design with blank top-left corner
-      const axisW = 122;
+      const axisW = 128;
       const gx = cardX + axisW;
       const gy = cardY + headH;
       const gw = cardW - axisW;
@@ -333,7 +353,7 @@
       const rowH = gh / dayCount;
 
       // Vertical hour lines & labels
-      ctx.strokeStyle = '#e8edf5';
+      ctx.strokeStyle = '#e6eaf2';
       ctx.lineWidth = 1.25;
       for (let i = 0; i <= hours; i++) {
         const x = gx + i * colW;
@@ -342,7 +362,7 @@
           ctx.fillStyle = '#6b7a94';
           ctx.font = `500 15px ${fontFamily}`;
           ctx.textAlign = 'left';
-          ctx.fillText(`${String(startHour + i).padStart(2, '0')}:00`, x + 10, cardY + 29);
+          ctx.fillText(`${String(startHour + i).padStart(2, '0')}:00`, x + 12, cardY + 32);
         }
       }
 
@@ -354,18 +374,18 @@
           ctx.fillStyle = '#17223a';
           ctx.font = `650 18px ${fontFamily}`;
           ctx.textAlign = 'left';
-          ctx.fillText(dayNames[d], cardX + 20, y + rowH / 2 + 6);
+          ctx.fillText(dayNames[d], cardX + 22, y + rowH / 2 + 6);
         }
       }
 
-      // Event blocks — snug inside each row like the web timetable
+      // Event blocks
       for (const e of entries) {
         if (e.day >= dayCount) continue;
         const sMin = toMin(e.start) - startHour * 60;
         const eMin = toMin(e.end) - startHour * 60;
-        const bx = gx + (sMin / 60) * colW + 3;
+        const bx = gx + (sMin / 60) * colW + 4;
         const by = gy + e.day * rowH + 6;
-        const bw = Math.max(52, ((eMin - sMin) / 60) * colW - 6);
+        const bw = Math.max(52, ((eMin - sMin) / 60) * colW - 8);
         const bh = rowH - 12;
         drawEventBlock(ctx, bx, by, bw, bh, e, opts, fontFamily, false);
       }
@@ -375,12 +395,12 @@
 
     // Crisp outer border of floating card
     roundRect(ctx, cardX, cardY, cardW, cardH, cardR);
-    ctx.strokeStyle = '#e0e6f0';
+    ctx.strokeStyle = '#dde4ef';
     ctx.lineWidth = 1.5;
     ctx.stroke();
 
     // Footer right below the card
-    const footY = cardY + cardH + (isPortrait ? 34 : 28);
+    const footY = cardY + cardH + (isPortrait ? 36 : 30);
     ctx.fillStyle = '#6b7a94';
     ctx.font = `500 ${isPortrait ? 20 : 15}px ${fontFamily}`;
     ctx.textAlign = 'left';
