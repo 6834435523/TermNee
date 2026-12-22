@@ -1,4 +1,5 @@
 const googleRedirect = 'https://comsci-cu-planner.glazedbaron256.chatgpt.site/auth/google/callback';
+const redirectUriFor = env => env?.GOOGLE_REDIRECT_URI || googleRedirect;
 const sessionCookie = '__Host-termnee_session';
 const oauthCookie = '__Host-termnee_oauth';
 const attemptSeconds = 600;
@@ -74,7 +75,7 @@ async function startGoogle(request, env) {
     .bind(await tokenHash(state), verifier, nonce, now + attemptSeconds * 1000).first();
   if (!recorded) return json({ error: 'try again later' }, 429, { 'retry-after': '60' });
   const query = new URLSearchParams({
-    client_id: clientId, redirect_uri: googleRedirect, response_type: 'code', scope: 'openid',
+    client_id: clientId, redirect_uri: redirectUriFor(env), response_type: 'code', scope: 'openid',
     state, nonce, code_challenge: await tokenHash(verifier), code_challenge_method: 'S256', prompt: 'select_account',
   });
   return redirectAuth(`https://accounts.google.com/o/oauth2/v2/auth?${query}`, [authCookie(oauthCookie, state, attemptSeconds)]);
@@ -134,7 +135,7 @@ async function finishGoogle(request, url, env) {
       method: 'POST', redirect: 'manual', signal: AbortSignal.timeout(8000),
       headers: { 'content-type': 'application/x-www-form-urlencoded', accept: 'application/json' },
       body: new URLSearchParams({
-        code, client_id: clientId, client_secret: clientSecret, redirect_uri: googleRedirect,
+        code, client_id: clientId, client_secret: clientSecret, redirect_uri: redirectUriFor(env),
         grant_type: 'authorization_code', code_verifier: attempt.verifier,
       }).toString(),
     });
@@ -176,7 +177,7 @@ async function googleAuth(request, url, env) {
   }
   if (!['/auth/google', '/auth/google/callback'].includes(url.pathname)) return json({ error: 'not found' }, 404);
   if (request.method !== 'GET') return json({ error: 'method' }, 405, { allow: 'GET' });
-  if (!env.DB || !env.GOOGLE_CLIENT_ID || !env.GOOGLE_CLIENT_SECRET || url.origin !== new URL(googleRedirect).origin) {
+  if (!env.DB || !env.GOOGLE_CLIENT_ID || !env.GOOGLE_CLIENT_SECRET || url.origin !== new URL(redirectUriFor(env)).origin) {
     return json({ error: 'sign-in unavailable' }, 503);
   }
   if (url.pathname === '/auth/google') return startGoogle(request, env);
