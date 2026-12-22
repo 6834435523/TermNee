@@ -53,10 +53,10 @@
       while (last.length > 1 && ctx.measureText(last).width > maxWidth) {
         last = last.slice(0, -1);
       }
-      if (last !== lines[maxLines - 1]) last = last.slice(0, -1) + '…';
+      if (last !== lines[maxLines - 1]) last = last.replace(/[\s·–,-]+$/, '') + '…';
       lines[maxLines - 1] = last;
     }
-    return lines;
+    return lines.map(line => line.replace(/[\s·]+$/, ''));
   }
 
   function drawBackground(ctx, w, h) {
@@ -121,11 +121,15 @@
 
   function renderScheduleCanvas(canvas, items, meta, opts) {
     const isPortrait = opts.format === 'portrait';
+    const scale = 2;
     const w = isPortrait ? 1080 : 1600;
     const h = isPortrait ? 1920 : 900;
-    canvas.width = w;
-    canvas.height = h;
+    canvas.width = w * scale;
+    canvas.height = h * scale;
     const ctx = canvas.getContext('2d');
+    ctx.setTransform(scale, 0, 0, scale, 0, 0);
+    ctx.imageSmoothingEnabled = true;
+    ctx.imageSmoothingQuality = 'high';
     const en = document.documentElement.lang === 'en';
     const fontFamily = 'Anuphan, system-ui, -apple-system, sans-serif';
 
