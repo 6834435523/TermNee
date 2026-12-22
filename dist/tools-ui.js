@@ -9,7 +9,8 @@ window.createStudyTools = function ({dialog,openDialog,escape:esc,option,termOpt
     return `<div class="study-actions">${actions.map(k=>button(k,`<svg viewBox="0 0 24 24" width="17" height="17" aria-hidden="true"><path d="${icons[k]}" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="1.8"/></svg>${labels[k]}`)).join('')}</div>`;
   }
   const courseText = c => [c.code,c.name].filter(Boolean).join(' ');
-  const selectCourse = (rows, selected) => `<label>${tr('รายวิชา','Course')}<select name="study-course">${rows.map(c=>option(c.id,courseText(c)+' · '+termLabel(c.term),selected)).join('')}</select></label>`;
+  const when = c => c.reference ? tr('ตามคู่มือ','Reference') + (c.term==null?'':' · '+termLabel(c.term)) : termLabel(c.term);
+  const selectCourse = (rows, selected) => `<label>${tr('รายวิชา','Course')}<select name="study-course">${rows.map(c=>option(c.id,courseText(c)+' · '+when(c),selected)).join('')}</select></label>`;
   function start(id) {
     const info = snapshot();
     const rows = info.rows.filter(c=>c.code);
@@ -17,27 +18,42 @@ window.createStudyTools = function ({dialog,openDialog,escape:esc,option,termOpt
     return {...info, rows,chosen};
   }
   function graph(id) {
-    const {rows,chosen,source,linked} = start(id);
+    const {graphRows:rows,term,source,planSource,revision,confirmed} = snapshot();
+    const chosen = rows.find(c=>c.id===id) || rows.find(c=>c.term===term) || rows[0];
     if (!chosen) return openDialog('Interactive Flowchart',tr('ยังไม่มีรายวิชาในแผน','No courses in your plan yet.'));
-    const edge = api.related(rows,chosen.code);
-    const node = c => `<button type="button" class="flow-node" data-act="flow" data-id="${esc(c.id)}"><small>${esc(c.code)} · ${termLabel(c.term)}${window.PlannerMath.isPassed(c.grade)?' ✓':''}</small><strong lang="en">${esc(c.name)}</strong></button>`;
+    const edge = api.related(rows,chosen.code,true);
+    const node = c => !c.id
+      ? `<div class="flow-node"><strong>${esc(c.code)}</strong><small>${tr('ไม่อยู่ในแผนนี้','Outside this plan')}</small></div>`
+      : `<button type="button" class="flow-node" data-act="flow" data-id="${esc(c.id)}"><small>${esc(c.code)} · ${when(c)}${window.PlannerMath.isPassed(c.grade)?' ✓':''}</small><strong lang="en">${esc(c.name)}</strong></button>`;
     const strip = (items,label) => items.length ? `<div class="flow-group"><h3>${label}</h3><div class="flow-list">${items.map(node).join('')}</div></div>` : '';
-    const older = edge.before.filter(c=>c.id);
-    const note = linked ? tr('ใช้เงื่อนไขที่บันทึกในแผนคอมสหกิจเท่านั้น โปรดตรวจคู่มือก่อนลงทะเบียน','Based on saved ComSci co-op links. Check the handbook before registering.') :
-      tr('ยังไม่มีข้อมูลวิชาบังคับก่อนสำหรับแผนนี้ เลือกดูรายวิชาและลองย้ายเทอมได้','No prerequisite data for this plan. You can browse courses and simulate a move.');
+    const before = strip(edge.before,tr('ต้องผ่านก่อนทุกวิชา','Pass all first')) +
+      strip(edge.any,tr('ผ่านก่อนอย่างน้อยหนึ่งวิชา','Pass any one first')) +
+      strip(edge.co,tr('ผ่านก่อนหรือเรียนพร้อมกัน','Pass first or take together')) +
+      strip(edge.concurrent,tr('ต้องลงพร้อมกัน','Must take together')) +
+      strip(edge.review,tr('มีเงื่อนไขเพิ่มเติมหรือทางเลือก • ดูต้นฉบับ','Alternatives or special conditions · check source'));
+    const after = strip(edge.after,tr('วิชาที่ต้องผ่านวิชานี้ก่อน','Requires this course first')) +
+      strip(edge.alternatives,tr('ใช้วิชานี้เป็นหนึ่งในทางเลือก','Accepts this as one alternative')) +
+      strip(edge.paired,tr('ใช้วิชานี้เป็นวิชาบังคับร่วม','Accepts this before or alongside')) +
+      strip(edge.together.filter(c=>!edge.concurrent.some(t=>t.code===c.code)),tr('กำหนดให้ลงพร้อมวิชานี้','Requires concurrent enrollment with this course')) +
+      strip(edge.conditional,tr('อ้างถึงวิชานี้ในเงื่อนไขพิเศษ','References this course in special conditions'));
+    const rule = chosen.rule;
+    const page = rule?.page;
+    const href = source ? source + (page && !source.includes('drive.google.com') ? '#page='+page : '') : planSource;
+    const note = rule?.consent ? tr('ต้องขออนุญาตตามที่ระบุในคู่มือ','Permission required. See the handbook.') :
+      !rule ? tr('ยังไม่ยืนยันเงื่อนไขของวิชานี้ ไม่ได้หมายความว่าไม่มีวิชาบังคับก่อน','Requirements are unverified. This does not mean there are none.') :
+      tr('แสดงเฉพาะเงื่อนไขที่ตรวจพบ โปรดตรวจคู่มือก่อนลงทะเบียน','Partial coverage. Check the official document before registration.');
     openDialog('Interactive Flowchart',`<div class="stack study-panel">${selectCourse(rows,chosen.id)}
-      <div class="flow-map">${strip(older,tr('ต้องเรียนก่อน','Prerequisites'))}
-      ${older.length?'<div class="flow-arrow">↓</div>':''}
-      <div class="flow-center"><small>${esc(chosen.code)} · ${termLabel(chosen.term)} · ${chosen.credits} cr.</small><strong lang="en">${esc(chosen.name)}</strong></div>
-      ${edge.after.length?'<div class="flow-arrow">↓</div>':''}${strip(edge.after,tr('วิชาที่เรียนต่อได้เมื่อครบเงื่อนไข','Next courses, subject to other requirements'))}</div>
-      ${linked && !edge.before.length && !edge.after.length?`<p class="helper">${tr('ไม่พบเส้นเชื่อมสำหรับวิชานี้ในข้อมูลที่มี','No recorded links for this course.')}</p>`:''}
-      <p class="helper">${note} ${source?`<a href="${esc(source)}" target="_blank" rel="noopener">${tr('ดูต้นฉบับ','Source')}</a>`:''}</p>
-      <div class="actions">${button('sim','What If →',chosen.id)}</div></div>`);
+      <div class="flow-map">${before}${before?'<div class="flow-arrow">↓</div>':''}
+      <div class="flow-center"><small>${esc(chosen.code)} · ${when(chosen)} · ${chosen.credits} cr.</small><strong lang="en">${esc(chosen.name)}</strong></div>
+      ${after?'<div class="flow-arrow">↓</div>':''}${after}</div>
+      <p class="helper">${note} ${revision&&!confirmed?tr('ยังไม่ยืนยันปีรับเข้าของคุณกับฉบับนี้','Intake applicability is unconfirmed.'):''}</p>
+      ${href?`<p class="helper"><a href="${esc(href)}" target="_blank" rel="noopener">${source?tr('เอกสารเงื่อนไข','Condition source'):tr('แผนการศึกษา','Study plan')} · ${revision}${page?' · '+tr('หน้า ','p. ')+page:''} ↗</a></p>`:''}
+      ${chosen.reference?'':`<div class="actions">${button('sim','What If →',chosen.id)}</div>`}</div>`);
     dialog.querySelector('[name=study-course]').onchange = e => graph(e.target.value);
   }
 
   function simulate(id) {
-    const {rows,chosen,all,linked} = start(id);
+    const {rows,chosen,all,linked,confirmed} = start(id);
     if (!chosen) return openDialog('What If Simulator',tr('ยังไม่มีวิชาให้จำลอง','Add a course to simulate a change.'));
     openDialog('What If Simulator',`<div class="stack study-panel" id="simulation">
       <p class="helper">${tr('ทดลองได้โดยไม่เปลี่ยนแผนหรือเกรดจริง','Your real plan and grades will not change.')}</p>
@@ -66,6 +82,7 @@ window.createStudyTools = function ({dialog,openDialog,escape:esc,option,termOpt
         <p class="callout">${!linked?tr('ยังไม่มีข้อมูลวิชาบังคับก่อนของแผนนี้ จึงคำนวณได้เฉพาะเกรดและหน่วยกิต','Prerequisites unavailable. Only grades and credit loads are simulated.'):
         r.affected.length?tr('ตรวจลำดับวิชาใหม่ รวมถึงแผนสหกิจถ้าเกี่ยวข้อง','Review affected terms and co-op timing where applicable.'):
         tr('ไม่พบผลกระทบเพิ่มในเส้นเชื่อมที่มี','No additional impact in recorded links.')}</p>
+        ${linked?`<p class="helper">${tr('ตรวจเฉพาะเงื่อนไขที่ยืนยันได้ ไม่รวมการขออนุญาตและเงื่อนไขพิเศษ','Only documented course links are checked. Permissions and special conditions are excluded.')} ${!confirmed?tr('ยังไม่ยืนยันปีรับเข้ากับฉบับนี้','Intake applicability is unconfirmed.'):''}</p>`:''}
         <p class="helper">${tr('หน่วยกิตรวมช่องเลือกในแผน GPAX ใช้เกรดที่กรอกกับกรณีจำลอง สมมติวิชาอื่นที่ยังไม่ทราบผลสอบผ่านตามแผน ไม่ยืนยันการเปิดวิชาหรือวันจบ','Loads include planned slots. GPAX uses recorded grades and this scenario. Other unfinished courses are assumed to pass for prerequisite checks. Offerings and graduation dates are not predicted.')}</p>`;
     };
     box.addEventListener('change',update);

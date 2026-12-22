@@ -2,11 +2,63 @@
   'use strict';
   const math = typeof module === 'object' ? require('./calculations.js') : window.PlannerMath;
 
-  // Only follow explicit edges from this curriculum, never infer one from term order.
-  function related(courses, code) {
-    const before = courses.find(c => c.code === code && c.prerequisites)?.prerequisites || [];
-    const after = courses.filter(c => c.prerequisites?.includes(code));
-    return { before: before.map(p => courses.find(c => c.code === p) || {code:p}), after };
+  // Match the exact path and revision. Never fall back to a different intake's document.
+  const index = new Map();
+  for (const doc of globalThis.PrerequisiteSources || []) {
+    for (const [id,key,rid] of doc.scopes) {
+      if (index.has(id)) throw new Error('Duplicate prerequisite source for '+id);
+      index.set(id,{doc,key,rid});
+    }
+  }
+  function evidence(path, year) {
+    const entry = index.get(path?.id);
+    if (!entry || entry.key !== path.key || entry.rid !== path.rid) return;
+    if (path.from && year < path.from || year < path.revision) return;
+    if (!path.from && !path.startOnly && !path.evidenceOnly && path.intakes.length && !path.intakes.includes(year)) return;
+    return entry.doc;
+  }
+  function annotate(row, doc) {
+    const rule = doc && Object.hasOwn(doc.rules,row.code) ? doc.rules[row.code] : undefined;
+    // Never persist these fields or trust links inherited from a saved version of a plan.
+    return {...row,rule,prerequisites:rule?.pre || []};
+  }
+  function graphRows(all, path, doc, title) {
+    const rows = all.filter(c=>c.code);
+    const seen = new Set(rows.map(c=>c.code));
+    for (const block of path?.blocks || []) {
+      for (const [code,name,credits] of block.items) {
+        if (!code || seen.has(code)) continue;
+        seen.add(code);
+        rows.push(annotate({code,name:title({code,name}),credits,term:block.term,
+          reference:true,id:'reference-'+code},doc));
+      }
+    }
+    return rows;
+  }
+  function related(courses, code, detailed=false) {
+    const row = courses.find(c=>c.code===code);
+    const resolve = codes => (codes || []).map(p=>courses.find(c=>c.code===p) || {code:p});
+    const reverse = key => courses.filter(c=>c.rule?.[key]?.includes(code));
+    const basic = {before:resolve(row?.prerequisites), after:courses.filter(c=>c.prerequisites?.includes(code))};
+    if (!detailed) return basic;
+    return {
+      ...basic,
+      any:resolve(row?.rule?.any), co:resolve(row?.rule?.co), concurrent:resolve(row?.rule?.concurrent),
+      review:resolve(row?.rule?.review), alternatives:reverse('any'), paired:reverse('co'),
+      together:reverse('concurrent'), conditional:reverse('review'),
+    };
+  }
+  function missingLinks(c, rows, unavailable, passedOnly=false) {
+    const r = c.rule || {};
+    const has = (code,kind) => rows.some(other=>other.code===code && !unavailable.has(other.id) &&
+      (kind==='concurrent' ? other.term===c.term :
+        kind==='co' && other.term===c.term || other.term<c.term && (!passedOnly || math.isPassed(other.grade))));
+    const gaps = (c.prerequisites || []).filter(p=>!has(p,'pre'));
+    if (r.any?.length && !r.any.some(p=>has(p,'pre'))) gaps.push(r.any.join(' / '));
+    for (const key of ['co','concurrent']) {
+      for (const p of r[key] || []) if (!has(p,key)) gaps.push(p+(key==='co'?' (COREQ)':' (CONCUR)'));
+    }
+    return gaps;
   }
 
   function simulate(courses, id, action, destination) {
@@ -23,9 +75,8 @@
       for (let changed = true; changed;) {
         changed = false;
         for (const c of rows) {
-          if (unavailable.has(c.id) || math.isPassed(c.grade) || !c.prerequisites?.length) continue;
-          const gaps = c.prerequisites.filter(p => !rows.some(other => other.code === p &&
-            other.term < c.term && !unavailable.has(other.id)));
+          if (unavailable.has(c.id) || math.isPassed(c.grade)) continue;
+          const gaps = missingLinks(c,rows,unavailable);
           if (gaps.length) {
             missing.set(c.id, gaps);
             unavailable.add(c.id);
@@ -66,7 +117,7 @@
     const minutes = Math.ceil((start - now) / 60000);
     return {status:'future', days:Math.floor(minutes/1440), hours:Math.floor(minutes%1440/60), minutes:minutes%60};
   }
-  const api = {related, simulate, fittingSections, countdown};
+  const api = {evidence, annotate, graphRows, missing:missingLinks, related, simulate, fittingSections, countdown};
   if (typeof module === 'object') module.exports = api;
   else window.StudyTools = api;
 })();
