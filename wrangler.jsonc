@@ -1,15 +1,10 @@
 {
-  "$schema": "node_modules/wrangler/config-schema.json",
-  "name": "termnee",
-  "main": "dist/server/index.js",
-  "compatibility_date": "2026-04-01",
-  "observability": {
-    "enabled": true
-  },
+  // ...
   "d1_databases": [
     {
       "binding": "DB",
       "database_id": "68e5713a-3c4d-45ac-b17f-cc93917b3277"
     }
-  ]
+  ],
+  // ...
 }
