@@ -682,6 +682,11 @@
     toggle.lang = english ? 'th' : 'en';
     toggle.setAttribute('aria-label', english ? 'เปลี่ยนเป็นภาษาไทย' : 'Switch to English');
     visit(document.body);
+    const examFmt = new Intl.DateTimeFormat(english ? 'en-GB' : 'th-TH-u-ca-buddhist', { timeZone: 'Asia/Bangkok', day: 'numeric', month: 'short', year: 'numeric' });
+    document.querySelectorAll('time[data-exam-date]').forEach(el => {
+      const d = new Date(`${el.getAttribute('datetime')}T00:00:00Z`);
+      if (Number.isFinite(d.getTime())) el.textContent = examFmt.format(d);
+    });
     window.dispatchEvent(new Event('resize'));
   }
   toggle.addEventListener('click', () => {

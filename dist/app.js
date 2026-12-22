@@ -46,7 +46,8 @@
     2569: [['2026-08-03', '2026-12-05'], ['2027-01-04', '2027-05-12'], ['2027-05-31', '2027-07-17']],
   };
   const bangkokDate = new Intl.DateTimeFormat('sv-SE', { timeZone: 'Asia/Bangkok', year: 'numeric', month: '2-digit', day: '2-digit' });
-  const examDate = new Intl.DateTimeFormat('en-GB', { timeZone: 'Asia/Bangkok', day: 'numeric', month: 'short', year: 'numeric' });
+  const examDateEn = new Intl.DateTimeFormat('en-GB', { timeZone: 'Asia/Bangkok', day: 'numeric', month: 'short', year: 'numeric' });
+  const examDateTh = new Intl.DateTimeFormat('th-TH-u-ca-buddhist', { timeZone: 'Asia/Bangkok', day: 'numeric', month: 'short', year: 'numeric' });
   const numberFormat = new Intl.NumberFormat('en-GB', { maximumFractionDigits: 2 });
   const pageNames = ['plan', 'roadmap', 'schedule', 'grades', 'gpa', 'scores'];
   const defaultScores = [
@@ -815,11 +816,14 @@
         const width = position(entry.end) - start;
         const time = `${entry.start}–${entry.end}`;
         const section = entry.course.section ? `Sec ${entry.course.section}` : '';
-        const details = [day, time, entry.course.name, section, entry.location].filter(Boolean).join(' · ');
+        const location = entry.location || '';
+        const subLabel = [section, location].filter(Boolean).join(' · ');
+        const details = [day, time, entry.course.name, section, location].filter(Boolean).join(' · ');
         const minutes = math.minute(entry.end) - math.minute(entry.start);
         const compact = minutes < 60;
         const narrow = !compact && minutes < 90;
-        return `<button type="button" class="agenda-event tone-${entry.color}${compact ? ' agenda-compact' : narrow ? ' agenda-narrow' : ''}${clashes.has(`${entry.course.id}-${entry.index}`) ? ' clash' : ''}" data-act="edit" data-id="${escape(entry.course.id)}" data-motion-meeting="${escape(entry.course.id)}-${entry.index}" data-motion-clash="${clashes.has(`${entry.course.id}-${entry.index}`)}" style="--start:${start}%;--span:${width}%;--lane:${entry.lane}" title="${escape(details)}" aria-label="${escape(details)}"><strong lang="en">${escape(compact ? entry.course.code : entry.course.name)}</strong><time>${escape(compact ? entry.start : time)}</time>${section && minutes >= 90 ? `<small>${escape(section)}</small>` : ''}</button>`;
+        const bottomLabel = minutes >= 90 ? subLabel : (minutes >= 60 ? location : '');
+        return `<button type="button" class="agenda-event tone-${entry.color}${compact ? ' agenda-compact' : narrow ? ' agenda-narrow' : ''}${clashes.has(`${entry.course.id}-${entry.index}`) ? ' clash' : ''}" data-act="edit" data-id="${escape(entry.course.id)}" data-motion-meeting="${escape(entry.course.id)}-${entry.index}" data-motion-clash="${clashes.has(`${entry.course.id}-${entry.index}`)}" style="--start:${start}%;--span:${width}%;--lane:${entry.lane}" title="${escape(details)}" aria-label="${escape(details)}"><strong lang="en">${escape(compact ? entry.course.code : entry.course.name)}</strong><time>${escape(compact ? entry.start : time)}</time>${bottomLabel ? `<small>${escape(bottomLabel)}</small>` : ''}</button>`;
       }).join('');
       return `<div class="agenda-row"><h3 class="agenda-day">${day}</h3><div class="agenda-track" style="--lanes:${lanes}">${cards}</div></div>`;
     }).join('');
@@ -846,8 +850,9 @@
     return `<section class="card stack exam-card"><div class="row"><h3>${title}</h3><span class="helper">${quantity(exams.length, 'exam')}</span></div>
       <div class="table-wrap"><table><thead><tr><th scope="col">Date / Time</th><th scope="col">Course</th><th scope="col" class="exam-countdown"></th></tr></thead><tbody>${exams.map(exam => {
         const date = new Date(`${exam.date}T00:00:00Z`);
-        const dateLabel = Number.isFinite(date.getTime()) ? examDate.format(date) : exam.date;
-        return `<tr><td><time datetime="${escape(exam.date)}" class="nowrap">${escape(dateLabel)}</time><small class="helper nowrap">${escape(exam.start)}–${escape(exam.end)}</small></td><td><button type="button" class="text-button" data-act="edit" data-id="${escape(exam.course.id)}" lang="en">${escape(exam.course.name)}</button></td><td class="exam-countdown">${tools.countdown(exam)}</td></tr>`;
+        const isEn = document.documentElement.lang === 'en';
+        const dateLabel = Number.isFinite(date.getTime()) ? (isEn ? examDateEn : examDateTh).format(date) : exam.date;
+        return `<tr><td><time datetime="${escape(exam.date)}" data-exam-date class="nowrap">${escape(dateLabel)}</time><small class="helper nowrap">${escape(exam.start)}–${escape(exam.end)}</small></td><td><button type="button" class="text-button" data-act="edit" data-id="${escape(exam.course.id)}" lang="en">${escape(exam.course.name)}</button></td><td class="exam-countdown">${tools.countdown(exam)}</td></tr>`;
       }).join('')}</tbody></table></div></section>`;
   }
 
