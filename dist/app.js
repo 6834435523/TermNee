@@ -668,7 +668,6 @@
         ${course.code ? `<span class="plan-result ${resultTone(course)}">${escape(currentResult(course) || termStatus)}</span><button data-act="edit" data-id="${escape(course.id)}" class="text-button row-edit" type="button" aria-label="แก้ไข ${escape(course.name)}">แก้ไข</button>` :
           `<span class="helper slot-status">รอเลือกวิชา</span><button data-act="catalog" data-id="${escape(course.id)}" class="text-button row-edit" type="button" aria-label="เลือกวิชาสำหรับ ${escape(course.name)}">เลือกวิชา</button>`}
         </li>`).join('')}</ul>` : '<p class="empty">เทอมนี้ยังไม่มีวิชา</p>'}
-      ${electiveOptions(state.term)}
       </section><aside class="stack planner-details"><section class="card stack"><div><h2>หน่วยกิตตามหมวด</h2><p class="helper">รวมจากวิชาที่ผ่านแล้ว</p></div>${bars}</section>
       <section class="card stack"><h2>เอกสารหลักสูตร</h2>${isComSci() ? `<p class="helper">เอกเดี่ยว แบบสหกิจศึกษา</p>${courseLink(flowchart, 'ดูผังรายเทอมจากภาควิชา')}${courseLink(source, 'ดูโครงสร้างและหมวดวิชา')}` :
         `${activeCurriculum() ? courseLink(escape(activeCurriculum().source), 'ดูผังจากคณะ') : ''}${courseLink(directory, 'ดูรายชื่อหลักสูตรจุฬาฯ')}`}</section></aside></div>`;
@@ -1399,7 +1398,8 @@
       <label>ชื่อหรือรหัสวิชา<input name="query" minlength="2" maxlength="85" value="${escape(initialQuery)}" ${initialQuery ? 'readonly' : ''} placeholder="เช่น 2301265 หรือ Data Structures"></label>
       <label>ประเภทวิชา<select name="catalog-group">${option('all', 'ทุกวิชา', slot?.group || catalogGroup)}${option('gened', 'GenEd', !initialQuery && preferGenEd ? 'gened' : 'all')}</select></label>
       <div class="actions"><button class="button" type="submit">ค้นใน CU Get Reg</button>${initialQuery ? `<button class="button secondary" data-act="back-to-course" type="button">กลับไปแก้ไขวิชา</button>` : `<button class="button secondary" data-act="manual" data-id="${escape(id)}" type="button">กรอกวิชาเอง</button>`}</div></form>
-      <div id="catalog-results" class="stack" style="margin-top:.8rem" aria-live="polite"><p class="helper">${courseLink('https://cugetreg.com/T/courses', 'เปิดคลังรายวิชา CU Get Reg')}</p></div>`, initialQuery ? '' : '[name="query"]');
+      <div id="catalog-results" class="stack" style="margin-top:.8rem" aria-live="polite"><p class="helper">${courseLink('https://cugetreg.com/T/courses', 'เปิดคลังรายวิชา CU Get Reg')}</p></div>
+      ${!isComSci() && !initialQuery && !id && !catalogGroup ? electiveOptions(term) : ''}`, initialQuery ? '' : '[name="query"]');
     if (initialQuery) searchCatalog(dialog.querySelector('#catalog-form'));
   }
 
